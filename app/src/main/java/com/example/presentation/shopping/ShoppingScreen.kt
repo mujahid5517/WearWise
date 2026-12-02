@@ -756,6 +756,31 @@ fun ShoppingWishlistScreen(
     }
 }
 
+data class ShoppingExpenseSummary(
+    val totalSpent: Double = 0.0,
+    val purchasedItemCount: Int = 0,
+    val categoryBreakdown: Map<String, Double> = emptyMap()
+)
+
+fun summarizePurchases(purchasedItems: List<ShoppingItem>): ShoppingExpenseSummary {
+    val totalSpent = purchasedItems.sumOf { item ->
+        (item.actualPrice ?: item.estimatedPrice).coerceAtLeast(0.0) * item.quantity.coerceAtLeast(1)
+    }
+    val count = purchasedItems.sumOf { item -> item.quantity.coerceAtLeast(1) }
+    val categoryBreakdown = purchasedItems
+        .groupBy { it.category.ifBlank { "Other" } }
+        .mapValues { (_, items) ->
+            items.sumOf { item ->
+                (item.actualPrice ?: item.estimatedPrice).coerceAtLeast(0.0) * item.quantity.coerceAtLeast(1)
+            }
+        }
+    return ShoppingExpenseSummary(
+        totalSpent = totalSpent,
+        purchasedItemCount = count,
+        categoryBreakdown = categoryBreakdown
+    )
+}
+
 internal fun filterShoppingItems(
     items: List<ShoppingItem>,
     query: String,
