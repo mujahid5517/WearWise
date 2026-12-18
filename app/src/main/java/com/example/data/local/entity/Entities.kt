@@ -65,7 +65,8 @@ data class ClothingItemEntity(
     val imageUrl: String? = null,
     val pattern: String = "",
     val ownerUid: String = "",
-    val catalogAssetName: String? = null
+    val catalogAssetName: String? = null,
+    val collection: String = "Men"
 )
 
 @Entity(tableName = "outfits")

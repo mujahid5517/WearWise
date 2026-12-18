@@ -28,6 +28,7 @@ data class CloudWardrobeRecord(
     val imageUrl: String = "",
     val imageStoragePath: String = "",
     val catalogAssetName: String? = null,
+    val collection: String = "Men",
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
 )
@@ -75,6 +76,7 @@ class WardrobeCloudStore(
                     imageUrl = itemMap["imageUrl"]?.toString() ?: "",
                     imageStoragePath = itemMap["imageStoragePath"]?.toString() ?: "",
                     catalogAssetName = itemMap["catalogAssetName"]?.toString(),
+                    collection = itemMap["collection"]?.toString() ?: "Men",
                     createdAt = (itemMap["createdAt"] as? Number)?.toLong() ?: 0L,
                     updatedAt = (itemMap["updatedAt"] as? Number)?.toLong() ?: 0L
                 )
@@ -137,6 +139,7 @@ class WardrobeCloudStore(
             "imageUrl" to downloadUrl,
             "imageStoragePath" to storagePath,
             "catalogAssetName" to catalogAssetName,
+            "collection" to item.collection,
             "createdAt" to item.createdAt,
             "updatedAt" to item.updatedAt
         )

@@ -54,7 +54,7 @@ import com.example.data.local.entity.OutfitFeedbackEntity
         TripEntity::class,
         OutfitFeedbackEntity::class
     ],
-    version = 20,
+    version = 21,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -358,6 +358,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Preserves all existing wardrobe records as the Men collection. */
+        private val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE clothing_items ADD COLUMN collection TEXT NOT NULL DEFAULT 'Men'")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -383,6 +390,7 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(MIGRATION_17_18)
                     .addMigrations(MIGRATION_18_19)
                     .addMigrations(MIGRATION_19_20)
+                    .addMigrations(MIGRATION_20_21)
                     .build()
                 INSTANCE = instance
                 instance

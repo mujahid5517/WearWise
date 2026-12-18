@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -665,6 +667,23 @@ fun WearWiseOutfitCard(
                     lineHeight = 19.sp,
                     color = TextSecondary
                 )
+                if (outfit.items.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "TODAY'S ${outfit.items.size} PIECES",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        color = CoutureAmber
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        outfit.items.forEach { item -> RecommendedOutfitItem(item) }
+                    }
+                }
                 if (outfit.colorCompatibilityExplanation.isNotBlank()) {
                     Spacer(modifier = Modifier.height(7.dp))
                     Text("COLOR COMPATIBILITY", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoutureAmber)
@@ -745,6 +764,26 @@ fun WearWiseOutfitCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun RecommendedOutfitItem(item: ClothingItem) {
+    val context = LocalContext.current
+    Column(modifier = Modifier.width(82.dp)) {
+        val image: Any? = item.imageUri ?: item.imageUrl ?: item.imageRes ?: item.catalogAssetName?.let {
+            context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 }
+        }
+        Box(
+            modifier = Modifier.size(82.dp).clip(RoundedCornerShape(12.dp)).background(CardElevated),
+            contentAlignment = Alignment.Center
+        ) {
+            if (image != null) AsyncImage(image, item.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Icon(Icons.Default.Checkroom, null, tint = TextMuted)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(item.name, color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(item.category, color = TextSecondary, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -87,11 +87,11 @@ class AppContainer(context: Context) {
         WardrobeCloudStore(auth, firestore, storage),
         connectivityMonitor.isOnline
     )
+    val weatherRepository: WeatherRepository = OpenMeteoWeatherRepository(context)
     val outfitRepository: OutfitRepository = OutfitRepositoryImpl(
-        database, syncManager, auth, FirebaseFunctions.getInstance("africa-south1")
+        database, syncManager, auth, FirebaseFunctions.getInstance("africa-south1"), weatherRepository
     )
     val outfitFeedbackRepository = OutfitFeedbackRepositoryImpl(database, auth, firestore, connectivityMonitor)
-    val weatherRepository: WeatherRepository = OpenMeteoWeatherRepository(context)
     val shoppingCloudStore = ShoppingCloudStore(auth, firestore)
     val shoppingRepository: ShoppingRepository = ShoppingRepositoryImpl(
         database = database,
