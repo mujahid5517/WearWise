@@ -190,6 +190,7 @@ fun WardrobeScreen(
     val suggesting by viewModel.suggesting.collectAsState()
     val error by viewModel.error.collectAsState()
     var search by remember { mutableStateOf("") }
+    var collection by remember { mutableStateOf("All") }
     var category by remember { mutableStateOf("All") }
     var subcategory by remember { mutableStateOf("All types") }
     var color by remember { mutableStateOf("All colors") }
@@ -224,11 +225,12 @@ fun WardrobeScreen(
         } else viewModel.setError("Camera permission was denied. You can still choose a clothing photo from the gallery.")
     }
     val categories = listOf("All") + (WardrobeTaxonomy.categories.keys + items.map { it.category }).distinct()
-    val filtered = remember(items, search, category, subcategory, color, season, occasion, brand, favoritesOnly, sort) {
+    val filtered = remember(items, search, collection, category, subcategory, color, season, occasion, brand, favoritesOnly, sort) {
         val matches = items.filter { item ->
             val queryMatch = search.isBlank() || listOf(item.name, item.brand, item.category, item.subcategory, item.color)
                 .any { it.contains(search, true) }
-            queryMatch && (category == "All" || item.category.equals(category, true)) &&
+            queryMatch && (collection == "All" || item.collection.equals(collection, true)) &&
+                (category == "All" || item.category.equals(category, true)) &&
                 (subcategory == "All types" || item.subcategory.equals(subcategory, true)) &&
                 (color == "All colors" || item.color.equals(color, true)) &&
                 (season == "All seasons" || item.season.equals(season, true)) &&
@@ -278,12 +280,20 @@ fun WardrobeScreen(
                 ), singleLine = true
             )
             Spacer(Modifier.height(10.dp))
+            Text("Clothing Collection", color = TextSecondary, fontWeight = FontWeight.Medium, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("All", "Men", "Women", "Unisex").forEach { value ->
+                    FilterChip(value, collection == value) { collection = value; category = "All"; subcategory = "All types" }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 categories.forEach { value -> FilterChip(value, category == value) { category = value } }
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ChoiceMenu("Type", listOf("All types") + items.filter { category == "All" || it.category.equals(category, true) }.map { it.subcategory }.filter { it.isNotBlank() }.distinct(), subcategory) { subcategory = it }
+                ChoiceMenu("Type", listOf("All types") + items.filter { (collection == "All" || it.collection.equals(collection, true)) && (category == "All" || it.category.equals(category, true)) }.map { it.subcategory }.filter { it.isNotBlank() }.distinct(), subcategory) { subcategory = it }
                 ChoiceMenu("Color", listOf("All colors") + items.map { it.color }.filter { it.isNotBlank() }.distinct(), color) { color = it }
                 ChoiceMenu("Season", listOf("All seasons") + WardrobeTaxonomy.seasons, season) { season = it }
                 ChoiceMenu("Occasion", listOf("All occasions") + WardrobeTaxonomy.occasions, occasion) { occasion = it }
@@ -291,8 +301,8 @@ fun WardrobeScreen(
                 ChoiceMenu("Sort", listOf("Recently added", "Alphabetical", "Oldest first", "Most worn"), sort) { sort = it }
                 FilterChip(if (favoritesOnly) "♥ Favorites" else "♡ Favorites", favoritesOnly) { favoritesOnly = !favoritesOnly }
             }
-            val activeFilters = category != "All" || subcategory != "All types" || color != "All colors" || season != "All seasons" || occasion != "All occasions" || brand != "All brands" || favoritesOnly || search.isNotBlank()
-            if (activeFilters) TextButton(onClick = { search = ""; category = "All"; subcategory = "All types"; color = "All colors"; season = "All seasons"; occasion = "All occasions"; brand = "All brands"; favoritesOnly = false }) { Text("Clear filters", color = CoutureAmber) }
+            val activeFilters = collection != "All" || category != "All" || subcategory != "All types" || color != "All colors" || season != "All seasons" || occasion != "All occasions" || brand != "All brands" || favoritesOnly || search.isNotBlank()
+            if (activeFilters) TextButton(onClick = { search = ""; collection = "All"; category = "All"; subcategory = "All types"; color = "All colors"; season = "All seasons"; occasion = "All occasions"; brand = "All brands"; favoritesOnly = false }) { Text("Clear filters", color = CoutureAmber) }
             if (!syncMessage.isNullOrBlank()) Text(syncMessage!!, color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
             Spacer(Modifier.height(8.dp))
             if (filtered.isEmpty()) {
@@ -402,6 +412,7 @@ private fun WardrobeItemDialog(
     onSave: (ClothingItem) -> Unit
 ) {
     var name by remember(item) { mutableStateOf(item?.name.orEmpty()) }
+    var collection by remember(item) { mutableStateOf(item?.collection ?: "Men") }
     var category by remember(item) { mutableStateOf(item?.category ?: "Tops") }
     var subcategory by remember(item) { mutableStateOf(item?.subcategory.orEmpty()) }
     var color by remember(item) { mutableStateOf(item?.color.orEmpty()) }
@@ -437,8 +448,19 @@ private fun WardrobeItemDialog(
                     }
                 }
                 WardrobeField("Name *", name) { name = it }
-                ChoiceMenu("Category: $category", WardrobeTaxonomy.categories.keys.toList(), category) { category = it; subcategory = "" }
-                ChoiceMenu("Type: ${subcategory.ifBlank { "Select" }}", WardrobeTaxonomy.categories[category].orEmpty(), subcategory) { subcategory = it }
+                Text("Clothing Collection", color = TextSecondary, fontWeight = FontWeight.Medium, fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Men", "Women", "Unisex").forEach { option ->
+                        FilterChip(option, collection == option) {
+                            collection = option
+                            category = WardrobeTaxonomy.categoriesFor(option).keys.first()
+                            subcategory = ""
+                        }
+                    }
+                }
+                val collectionCategories = WardrobeTaxonomy.categoriesFor(collection)
+                ChoiceMenu("Category: $category", collectionCategories.keys.toList(), category) { category = it; subcategory = "" }
+                ChoiceMenu("Type: ${subcategory.ifBlank { "Select" }}", collectionCategories[category].orEmpty(), subcategory) { subcategory = it }
                 WardrobeField("Color *", color) { color = it }
                 WardrobeField("Pattern", pattern) { pattern = it }
                 WardrobeField("Brand (optional)", brand) { brand = it }
@@ -467,7 +489,7 @@ private fun WardrobeItemDialog(
                     imageUri = imageUri, imageRes = if (photoPath == "__REMOVE__") null else if (imageUri == null) item?.imageRes else null,
                     imageUrl = if (photoPath == "__REMOVE__") null else item?.imageUrl,
                     imageStoragePath = if (photoPath == "__REMOVE__") null else item?.imageStoragePath,
-                    remoteId = item?.remoteId, createdAt = item?.createdAt ?: System.currentTimeMillis()
+                    remoteId = item?.remoteId, createdAt = item?.createdAt ?: System.currentTimeMillis(), collection = collection
                 ))
             }) { Text(if (saving) "Saving…" else "Save clothing", color = CoutureAmber) }
         },
