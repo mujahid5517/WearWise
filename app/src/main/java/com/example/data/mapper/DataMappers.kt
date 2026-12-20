@@ -29,7 +29,11 @@ fun ShoppingItemEntity.toDomain() = ShoppingItem(
     status = status,
     favorite = favorite,
     createdAt = createdAt,
-    updatedAt = updatedAt
+    updatedAt = updatedAt,
+    quantity = quantity,
+    actualPrice = actualPrice,
+    purchasedAt = purchasedAt,
+    isDeleted = isDeleted
 )
 
 fun ShoppingItem.toEntity() = ShoppingItemEntity(
@@ -46,12 +50,17 @@ fun ShoppingItem.toEntity() = ShoppingItemEntity(
     status = status,
     favorite = favorite,
     createdAt = createdAt,
-    updatedAt = updatedAt
+    updatedAt = updatedAt,
+    quantity = quantity,
+    actualPrice = actualPrice,
+    purchasedAt = purchasedAt,
+    isDeleted = isDeleted
 )
 
 fun UserProfileEntity.toDomain(): UserProfile {
     return UserProfile(
         id = id,
+        ownerUid = ownerUid,
         firstName = firstName,
         nickname = nickname,
         email = email,
@@ -74,7 +83,9 @@ fun UserProfileEntity.toDomain(): UserProfile {
         hairColorAnalyzed = hairColorAnalyzed,
         eyeColorAnalyzed = eyeColorAnalyzed,
         recommendedColors = if (recommendedColors.isEmpty()) emptyList() else recommendedColors.split(","),
+        recommendedColorHexes = if (recommendedColorHexes.isEmpty()) emptyList() else recommendedColorHexes.split(","),
         colorsToAvoid = if (colorsToAvoid.isEmpty()) emptyList() else colorsToAvoid.split(","),
+        colorsToAvoidHexes = if (colorsToAvoidHexes.isEmpty()) emptyList() else colorsToAvoidHexes.split(","),
         colorAnalysisRationale = colorAnalysisRationale,
         colorAnalysisPhotoPath = colorAnalysisPhotoPath,
         createdAt = createdAt,
@@ -85,6 +96,7 @@ fun UserProfileEntity.toDomain(): UserProfile {
 fun UserProfile.toEntity(): UserProfileEntity {
     return UserProfileEntity(
         id = id,
+        ownerUid = ownerUid,
         firstName = firstName,
         nickname = nickname,
         email = email,
@@ -107,7 +119,9 @@ fun UserProfile.toEntity(): UserProfileEntity {
         hairColorAnalyzed = hairColorAnalyzed,
         eyeColorAnalyzed = eyeColorAnalyzed,
         recommendedColors = recommendedColors.joinToString(","),
+        recommendedColorHexes = recommendedColorHexes.joinToString(","),
         colorsToAvoid = colorsToAvoid.joinToString(","),
+        colorsToAvoidHexes = colorsToAvoidHexes.joinToString(","),
         colorAnalysisRationale = colorAnalysisRationale,
         colorAnalysisPhotoPath = colorAnalysisPhotoPath,
         createdAt = createdAt,
@@ -199,7 +213,9 @@ fun OutfitEntity.toDomain(items: List<ClothingItem> = emptyList()): Outfit {
         thermalSyncScore = thermalSyncScore,
         colorHarmonyScore = colorHarmonyScore,
         createdAt = createdAt,
-        ownerUid = ownerUid
+        ownerUid = ownerUid,
+        colorCompatibilityExplanation = colorCompatibilityExplanation,
+        occasionSuitability = occasionSuitability
     )
 }
 
@@ -220,7 +236,9 @@ fun Outfit.toEntity(): OutfitEntity {
         thermalSyncScore = thermalSyncScore,
         colorHarmonyScore = colorHarmonyScore,
         createdAt = createdAt,
-        ownerUid = ownerUid
+        ownerUid = ownerUid,
+        colorCompatibilityExplanation = colorCompatibilityExplanation,
+        occasionSuitability = occasionSuitability
     )
 }
 
@@ -283,7 +301,8 @@ fun WeeklyScheduleEntity.toDomain(): WeeklyScheduleItem {
         reminderTimeMinutes = reminderTimeMinutes,
         notes = notes,
         wornAtEpochMillis = wornAtEpochMillis,
-        ownerUid = ownerUid
+        ownerUid = ownerUid,
+        activityTimeMinutes = activityTimeMinutes
     )
 }
 
@@ -308,7 +327,8 @@ fun WeeklyScheduleItem.toEntity(): WeeklyScheduleEntity {
         reminderTimeMinutes = reminderTimeMinutes,
         notes = notes,
         wornAtEpochMillis = wornAtEpochMillis,
-        ownerUid = ownerUid
+        ownerUid = ownerUid,
+        activityTimeMinutes = activityTimeMinutes
     )
 }
 

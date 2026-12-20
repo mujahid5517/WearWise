@@ -2,6 +2,7 @@ package com.example.domain.model
 
 data class UserProfile(
     val id: Long = 1L,
+    val ownerUid: String = "",
     val firstName: String = "",
     val nickname: String = "",
     val email: String = "",
@@ -25,7 +26,9 @@ data class UserProfile(
     val hairColorAnalyzed: String = "",
     val eyeColorAnalyzed: String = "",
     val recommendedColors: List<String> = emptyList(),
+    val recommendedColorHexes: List<String> = emptyList(),
     val colorsToAvoid: List<String> = emptyList(),
+    val colorsToAvoidHexes: List<String> = emptyList(),
     val colorAnalysisRationale: String = "",
     val colorAnalysisPhotoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
@@ -108,7 +111,9 @@ data class Outfit(
     val thermalSyncScore: Int = 99,
     val colorHarmonyScore: Int = 98,
     val createdAt: Long = System.currentTimeMillis(),
-    val ownerUid: String = ""
+    val ownerUid: String = "",
+    val colorCompatibilityExplanation: String = "",
+    val occasionSuitability: String = ""
 )
 
 data class TryOnPreview(
@@ -142,7 +147,11 @@ data class ShoppingItem(
     val status: String = "NEEDED",
     val favorite: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val quantity: Int = 1,
+    val actualPrice: Double? = null,
+    val purchasedAt: Long? = null,
+    val isDeleted: Boolean = false
 )
 
 data class ShoppingRecommendation(
@@ -197,7 +206,8 @@ data class WeeklyScheduleItem(
     val reminderTimeMinutes: Int = 480,
     val notes: String = "",
     val wornAtEpochMillis: Long? = null,
-    val ownerUid: String = ""
+    val ownerUid: String = "",
+    val activityTimeMinutes: Int = 9 * 60
 )
 
 data class WearHistory(
@@ -276,7 +286,15 @@ data class Trip(
     val packingList: List<TripPackingItem> = emptyList(),
     val itinerary: List<TripDayOutfit> = emptyList(),
     val ownerUid: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val destinationLat: Double? = null,
+    val destinationLng: Double? = null,
+    val repackingAlert: String = "",
+    val originLat: Double? = null,
+    val originLng: Double? = null,
+    val travelDistanceKm: Double? = null,
+    val travelDurationHours: Double? = null,
+    val transportMode: String = "Car"
 )
 
 object WeatherDescriptions {

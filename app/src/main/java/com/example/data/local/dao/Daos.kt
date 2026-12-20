@@ -13,6 +13,7 @@ import com.example.data.local.entity.UserProfileEntity
 import com.example.data.local.entity.WeeklyScheduleEntity
 import com.example.data.local.entity.WearHistoryEntity
 import com.example.data.local.entity.ShoppingItemEntity
+import com.example.data.local.entity.SyncQueueEntity
 import com.example.data.local.entity.TripEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -179,6 +180,16 @@ interface ShoppingItemDao {
 
     @Query("DELETE FROM shopping_items WHERE id = :id")
     suspend fun delete(id: Long)
+}
+
+@Dao
+interface SyncQueueDao {
+    @Query("SELECT * FROM sync_queue ORDER BY createdAt ASC")
+    fun observeAll(): Flow<List<SyncQueueEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: SyncQueueEntity): Long
+
 }
 
 @Dao

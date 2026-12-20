@@ -142,7 +142,6 @@ private fun WearWiseNavigationGraph(container: AppContainer, authenticatedUser: 
         ColorAnalysisViewModel(
             container.userProfileUseCase,
             container.apiKeyManager,
-            container.tryOnFileStore,
             container.appContext
         )
     }

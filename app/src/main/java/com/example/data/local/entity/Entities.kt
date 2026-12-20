@@ -1,11 +1,13 @@
 package com.example.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "user_profiles")
+@Entity(tableName = "user_profiles", primaryKeys = ["id", "ownerUid"])
 data class UserProfileEntity(
-    @PrimaryKey val id: Long = 1L,
+    val id: Long = 1L,
+    val ownerUid: String = "",
     val firstName: String,
     val nickname: String,
     val email: String,
@@ -28,7 +30,9 @@ data class UserProfileEntity(
     val hairColorAnalyzed: String = "",
     val eyeColorAnalyzed: String = "",
     val recommendedColors: String = "",
+    @ColumnInfo(defaultValue = "''") val recommendedColorHexes: String = "",
     val colorsToAvoid: String = "",
+    @ColumnInfo(defaultValue = "''") val colorsToAvoidHexes: String = "",
     val colorAnalysisRationale: String = "",
     val colorAnalysisPhotoPath: String? = null,
     val createdAt: Long,
@@ -84,7 +88,9 @@ data class OutfitEntity(
     val thermalSyncScore: Int,
     val colorHarmonyScore: Int,
     val createdAt: Long,
-    val ownerUid: String = ""
+    val ownerUid: String = "",
+    @ColumnInfo(defaultValue = "''") val colorCompatibilityExplanation: String = "",
+    @ColumnInfo(defaultValue = "''") val occasionSuitability: String = ""
 )
 
 @Entity(tableName = "outfit_items", primaryKeys = ["outfitId", "clothingId"])
@@ -132,7 +138,8 @@ data class WeeklyScheduleEntity(
     val reminderTimeMinutes: Int = 480,
     val notes: String = "",
     val wornAtEpochMillis: Long? = null,
-    val ownerUid: String = ""
+    val ownerUid: String = "",
+    @ColumnInfo(defaultValue = "540") val activityTimeMinutes: Int = 9 * 60
 )
 
 @Entity(tableName = "wear_history")
@@ -161,7 +168,22 @@ data class ShoppingItemEntity(
     val status: String = "NEEDED",
     val favorite: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "1") val quantity: Int = 1,
+    val actualPrice: Double? = null,
+    val purchasedAt: Long? = null,
+    @ColumnInfo(defaultValue = "0") val isDeleted: Boolean = false
+)
+
+@Entity(tableName = "sync_queue")
+data class SyncQueueEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val operation: String,
+    val entityType: String,
+    val entityId: Long,
+    val attemptCount: Int = 0,
+    val lastAttemptAt: Long = 0L,
+    val createdAt: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "trips")
@@ -174,6 +196,14 @@ data class TripEntity(
     val occasion: String,
     val packingListJson: String,
     val itineraryJson: String,
-    val ownerUid: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    @ColumnInfo(defaultValue = "''") val ownerUid: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "NULL") val destinationLat: Double? = null,
+    @ColumnInfo(defaultValue = "NULL") val destinationLng: Double? = null,
+    @ColumnInfo(defaultValue = "''") val repackingAlert: String = "",
+    @ColumnInfo(defaultValue = "NULL") val originLat: Double? = null,
+    @ColumnInfo(defaultValue = "NULL") val originLng: Double? = null,
+    @ColumnInfo(defaultValue = "NULL") val travelDistanceKm: Double? = null,
+    @ColumnInfo(defaultValue = "NULL") val travelDurationHours: Double? = null,
+    @ColumnInfo(defaultValue = "'Car'") val transportMode: String = "Car"
 )

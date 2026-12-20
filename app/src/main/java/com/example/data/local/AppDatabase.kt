@@ -46,7 +46,7 @@ import com.example.data.local.dao.TripDao
         ShoppingItemEntity::class,
         TripEntity::class
     ],
-    version = 12,
+    version = 22,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -208,6 +208,55 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE trips ADD COLUMN destinationLat REAL DEFAULT NULL")
+                db.execSQL("ALTER TABLE trips ADD COLUMN destinationLng REAL DEFAULT NULL")
+                db.execSQL("ALTER TABLE trips ADD COLUMN repackingAlert TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        private val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE trips ADD COLUMN originLat REAL DEFAULT NULL")
+                db.execSQL("ALTER TABLE trips ADD COLUMN originLng REAL DEFAULT NULL")
+                db.execSQL("ALTER TABLE trips ADD COLUMN travelDistanceKm REAL DEFAULT NULL")
+                db.execSQL("ALTER TABLE trips ADD COLUMN travelDurationHours REAL DEFAULT NULL")
+            }
+        }
+
+        private val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE trips ADD COLUMN transportMode TEXT NOT NULL DEFAULT 'Car'")
+            }
+        }
+
+        private val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE user_profiles ADD COLUMN recommendedColorHexes TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_profiles ADD COLUMN colorsToAvoidHexes TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        private fun hasProfileColumn(db: SupportSQLiteDatabase, column: String): Boolean =
+            db.query("PRAGMA table_info(user_profiles)").use { cursor ->
+                val nameColumn = cursor.getColumnIndex("name")
+                nameColumn >= 0 && buildList {
+                    while (cursor.moveToNext()) add(cursor.getString(nameColumn))
+                }.contains(column)
+            }
+
+        private val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                if (!hasProfileColumn(db, "recommendedColorHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN recommendedColorHexes TEXT NOT NULL DEFAULT ''")
+                }
+                if (!hasProfileColumn(db, "colorsToAvoidHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN colorsToAvoidHexes TEXT NOT NULL DEFAULT ''")
+                }
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -225,6 +274,11 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(MIGRATION_9_10)
                     .addMigrations(MIGRATION_10_11)
                     .addMigrations(MIGRATION_11_12)
+                    .addMigrations(MIGRATION_12_13)
+                    .addMigrations(MIGRATION_13_14)
+                    .addMigrations(MIGRATION_14_15)
+                    .addMigrations(MIGRATION_15_16)
+                    .addMigrations(MIGRATION_21_22)
                     .build()
                 INSTANCE = instance
                 instance
