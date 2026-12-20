@@ -37,9 +37,6 @@ import com.example.presentation.common.WearWiseCard
 import com.example.presentation.common.WearWiseTopBar
 import com.example.presentation.common.WearWiseDrawables
 import com.example.ui.theme.*
-import java.io.File
-import java.io.FileOutputStream
-import java.util.UUID
 
 @Composable
 fun ColorAnalysisScreen(
@@ -57,18 +54,7 @@ fun ColorAnalysisScreen(
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
         onResult = { uri: Uri? ->
-            if (uri != null) {
-                try {
-                    val inputStream = context.contentResolver.openInputStream(uri)
-                    val file = File(context.cacheDir, "color_analysis_${UUID.randomUUID()}.jpg")
-                    FileOutputStream(file).use { output ->
-                        inputStream?.copyTo(output)
-                    }
-                    viewModel.setPhotoPath(file.absolutePath)
-                } catch (e: Exception) {
-                    Toast.makeText(context, "Failed to load image: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
-                }
-            }
+            uri?.let(viewModel::setPhotoFromUri)
         }
     )
 
@@ -76,7 +62,7 @@ fun ColorAnalysisScreen(
         contract = ActivityResultContracts.TakePicturePreview(),
         onResult = { bitmap ->
             if (bitmap != null) {
-                viewModel.setPhotoFromBitmap(bitmap, context)
+                viewModel.setPhotoFromBitmap(bitmap)
             }
         }
     )
@@ -134,13 +120,10 @@ fun ColorAnalysisScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        if (newColorName.isNotBlank() && newColorHex.isNotBlank()) {
-                            viewModel.addCustomColor(newColorName, newColorHex, isNewColorRecommended)
+                        if (viewModel.addCustomColor(newColorName, newColorHex, isNewColorRecommended)) {
                             newColorName = ""
                             newColorHex = "#"
                             showAddDialog = false
-                        } else {
-                            Toast.makeText(context, "Please enter both color name and HEX code", Toast.LENGTH_SHORT).show()
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = RoyalElectricViolet)
@@ -217,7 +200,7 @@ fun ColorAnalysisScreen(
                             fontSize = 14.sp
                         )
                         Text(
-                            text = "Lighting, camera filters, and screen calibration can affect analysis results. This tool provides aesthetic style guidance rather than a scientific or definitive classification.",
+                            text = "When you run the analysis, your selected face photo is sent to Gemini. Lighting, camera filters, and screen calibration can affect results; this is aesthetic style guidance, not a scientific or definitive classification.",
                             color = Color.White.copy(alpha = 0.8f),
                             fontSize = 12.sp
                         )
