@@ -13,6 +13,7 @@ import com.example.data.repository.OutfitFeedbackRepositoryImpl
 import com.example.data.repository.UserRepositoryImpl
 import com.example.data.media.TryOnFileStore
 import com.example.data.remote.tryon.GeminiVirtualTryOnProvider
+import com.example.data.remote.community.SupabaseCommunityPhotoStore
 import com.example.data.remote.tryon.TryOnCloudStore
 import com.example.data.remote.WardrobeCloudStore
 import com.example.data.remote.ShoppingCloudStore
@@ -57,6 +58,8 @@ class AppContainer(context: Context) {
     val auth: FirebaseAuth = FirebaseAuth.getInstance(firebaseApp)
     val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(firebaseApp)
     val storage: FirebaseStorage = FirebaseStorage.getInstance(firebaseApp)
+    val communityPhotoStore = SupabaseCommunityPhotoStore(appContext, auth)
+    val communityRepository = com.example.data.remote.community.CommunityRepository(auth, firestore, communityPhotoStore)
     val authenticationRepository = FirebaseAuthenticationRepository(auth, firestore, storage)
     val authentication: AuthenticationRepository = authenticationRepository
 
