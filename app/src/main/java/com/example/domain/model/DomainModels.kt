@@ -78,10 +78,29 @@ data class ClothingItem(
     val imageUrl: String? = null,
     val pattern: String = "",
     val ownerUid: String = "",
-    val catalogAssetName: String? = null
+    val catalogAssetName: String? = null,
+    /** Men, Women, or Unisex. Existing records default to Men. */
+    val collection: String = "Men"
 )
 
 object WardrobeTaxonomy {
+    private val menCategories = linkedMapOf(
+        "Tops" to listOf("T-shirts", "Shirts", "Sweaters", "Hoodies", "Blouses"),
+        "Bottoms" to listOf("Jeans", "Trousers", "Shorts", "Skirts"),
+        "Outerwear" to listOf("Jackets", "Coats", "Blazers"),
+        "Dresses and One-Piece" to listOf("Dresses", "Jumpsuits"),
+        "Shoes" to listOf("Sneakers", "Formal shoes", "Boots", "Sandals"),
+        "Accessories" to listOf("Watches", "Bags", "Belts", "Hats", "Sunglasses")
+    )
+    private val womenCategories = linkedMapOf(
+        "Tops" to listOf("Blouses", "Tops", "Women's shirts", "T-shirts"),
+        "Bottoms" to listOf("Jeans", "Trousers", "Leggings", "Skirts"),
+        "Outerwear" to listOf("Jackets", "Coats", "Sweaters", "Cardigans"),
+        "Dresses and One-Piece" to listOf("Dresses", "Jumpsuits"),
+        "Activewear" to listOf("Activewear", "Sportswear"),
+        "Shoes" to listOf("Heels", "Flats", "Boots", "Sneakers", "Sandals"),
+        "Accessories" to listOf("Handbags", "Jewelry", "Belts", "Hats", "Sunglasses")
+    )
     val categories = linkedMapOf(
         "Tops" to listOf("T-shirts", "Shirts", "Sweaters", "Hoodies", "Blouses"),
         "Bottoms" to listOf("Jeans", "Trousers", "Shorts", "Skirts"),
@@ -92,6 +111,11 @@ object WardrobeTaxonomy {
     )
     val seasons = listOf("All Season", "Spring", "Summer", "Autumn", "Winter")
     val occasions = listOf("Everyday", "Work", "Formal", "Party", "Sport", "Travel")
+    fun categoriesFor(collection: String): Map<String, List<String>> = when (collection) {
+        "Women" -> womenCategories
+        "Unisex" -> categories
+        else -> menCategories
+    }
 }
 
 data class Outfit(
@@ -113,8 +137,16 @@ data class Outfit(
     val createdAt: Long = System.currentTimeMillis(),
     val ownerUid: String = "",
     val colorCompatibilityExplanation: String = "",
-    val occasionSuitability: String = ""
+    val occasionSuitability: String = "",
+    val isAiGenerated: Boolean = false
 )
+
+/** Stable Room key for a transient recommendation that has not been saved as an outfit yet. */
+fun Outfit.previewCacheKey(): Long {
+    val signature = if (id > 0L) "saved:$id" else
+        items.map { it.id }.filter { it > 0L }.sorted().joinToString("-").ifBlank { title }
+    return "$ownerUid:$signature".hashCode().toLong().and(Long.MAX_VALUE).coerceAtLeast(1L)
+}
 
 data class TryOnPreview(
     val id: Long = 0L,
@@ -146,12 +178,18 @@ data class ShoppingItem(
     val priority: String = "MEDIUM",
     val status: String = "NEEDED",
     val favorite: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis(),
     val quantity: Int = 1,
     val actualPrice: Double? = null,
     val purchasedAt: Long? = null,
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+data class ShoppingBudget(
+    val amount: Double = 0.0,
+    val currency: String = "USD",
+    val updatedAt: Long = 0L
 )
 
 data class ShoppingRecommendation(
@@ -221,9 +259,9 @@ data class WearHistory(
 )
 
 data class WeatherLocation(
-    val displayName: String,
-    val latitude: Double,
-    val longitude: Double,
+    val displayName: String = "Current Location",
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
     val name: String = displayName,
     val admin1: String = "",
     val country: String = ""
@@ -235,6 +273,7 @@ data class DailyWeather(
     val lowC: Double? = null,
     val apparentHighC: Double? = null,
     val precipitationProbability: Int? = null,
+    val precipitationMm: Double? = null,
     val maxWindKmh: Double? = null,
     val weatherCode: Int? = null
 )
@@ -243,7 +282,12 @@ data class HourlyWeather(
     val time: String,
     val weatherCode: Int? = null,
     val temperatureC: Double? = null,
-    val precipitationProbability: Int? = null
+    val feelsLikeC: Double? = null,
+    val precipitationProbability: Int? = null,
+    val precipitationMm: Double? = null,
+    val humidityPercent: Int? = null,
+    val windKmh: Double? = null,
+    val cloudCoverPercent: Int? = null
 )
 
 data class WeatherForecast(
@@ -257,7 +301,10 @@ data class WeatherForecast(
     val humidityPercent: Int? = null,
     val fetchedAtEpochMillis: Long = System.currentTimeMillis(),
     val daily: List<DailyWeather> = emptyList(),
-    val hourly: List<HourlyWeather> = emptyList()
+    val hourly: List<HourlyWeather> = emptyList(),
+    val cloudCoverPercent: Int? = null,
+    val timezone: String = "UTC",
+    val isCached: Boolean = false
 )
 
 data class TripPackingItem(
@@ -308,7 +355,11 @@ object WeatherDescriptions {
             71, 73, 75, 77 -> "Snow"
             80, 81, 82 -> "Rain showers"
             95, 96, 99 -> "Thunderstorm"
-            else -> "Fair"
+            null -> "Unknown"
+            else -> "Partly cloudy"
         }
     }
 }
+
+typealias WeatherHourlyForecast = HourlyWeather
+typealias WeatherDailyForecast = DailyWeather

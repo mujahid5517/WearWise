@@ -11,10 +11,12 @@ import com.example.domain.repository.OutfitRepository
 import com.example.domain.usecase.ExecuteTryOnUseCase
 import com.example.domain.usecase.ManageWardrobeUseCase
 import com.example.domain.usecase.UserProfileUseCase
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -31,8 +33,8 @@ class TryOnViewModel(
     private val _isGenerating = MutableStateFlow(false)
     val isGenerating: StateFlow<Boolean> = _isGenerating.asStateFlow()
 
-    private val _userPhotoUri = MutableStateFlow("")
-    val userPhotoUri: StateFlow<String> = _userPhotoUri.asStateFlow()
+    private val _userPhotoUri = MutableStateFlow<String?>(null)
+    val userPhotoUri: StateFlow<String?> = _userPhotoUri.asStateFlow()
 
     private val _fitType = MutableStateFlow("Tailored")
     val fitType: StateFlow<String> = _fitType.asStateFlow()
@@ -50,13 +52,13 @@ class TryOnViewModel(
     val garments: StateFlow<List<SelectedTryOnGarment>> = _garments.asStateFlow()
 
     val wardrobeItems: StateFlow<List<ClothingItem>> = manageWardrobeUseCase.getAllItems()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val outfits: StateFlow<List<Outfit>> = outfitRepository.getAllOutfits()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val tryOnHistory: StateFlow<List<TryOnPreview>> = executeTryOnUseCase.getHistory()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
@@ -67,12 +69,16 @@ class TryOnViewModel(
     private val _privacyAccepted = MutableStateFlow(true)
     val privacyAccepted: StateFlow<Boolean> = _privacyAccepted.asStateFlow()
 
+    private var generateJob: Job? = null
+
     init {
         viewModelScope.launch {
             userProfileUseCase.getProfile().collect { profile ->
-                val img = profile?.profileImagePath ?: profile?.profileImage
-                if (img != null && _userPhotoUri.value.isBlank()) {
-                    _userPhotoUri.value = img
+                val savedPhoto = profile?.profileImagePath
+                    ?.takeIf(String::isNotBlank)
+                    ?: profile?.profileImage?.takeIf(String::isNotBlank)
+                if (_userPhotoUri.value.isNullOrBlank() && savedPhoto != null) {
+                    _userPhotoUri.value = savedPhoto
                 }
             }
         }
@@ -81,11 +87,12 @@ class TryOnViewModel(
     fun importPersonPhoto(uri: String) {
         viewModelScope.launch {
             try {
-                val persisted = executeTryOnUseCase.persistPersonPhoto(uri)
-                _userPhotoUri.value = persisted
+                _userPhotoUri.value = executeTryOnUseCase.persistPersonPhoto(uri)
                 _photoError.value = null
-            } catch (e: Exception) {
-                _photoError.value = e.message ?: "Failed to load person photo"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _photoError.value = error.message ?: "Failed to import the personal photo."
             }
         }
     }
@@ -93,102 +100,132 @@ class TryOnViewModel(
     fun importGarmentPhoto(uri: String, category: String) {
         viewModelScope.launch {
             try {
-                executeTryOnUseCase.persistGarmentPhoto(uri)
-                val newItem = SelectedTryOnGarment(
-                    slot = category,
-                    name = "Custom $category",
-                    category = category,
-                    imageRes = null
+                val path = executeTryOnUseCase.persistGarmentPhoto(uri)
+                addGarmentInternal(
+                    SelectedTryOnGarment(
+                        slot = category,
+                        name = "Custom $category",
+                        category = category,
+                        imageUri = path
+                    )
                 )
-                _garments.value = _garments.value + newItem
-            } catch (e: Exception) {
-                _errorMessage.value = e.message
+                _errorMessage.value = null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _errorMessage.value = error.message ?: "Could not import the selected garment photo."
             }
         }
     }
 
-    fun setPhotoError(msg: String?) {
-        _photoError.value = msg
+    fun setPhotoError(message: String?) {
+        _photoError.value = message
     }
 
     fun rotatePersonPhoto(degrees: Int) {
+        val current = _userPhotoUri.value ?: return
         viewModelScope.launch {
-            if (_userPhotoUri.value.isNotBlank()) {
-                val rotated = executeTryOnUseCase.rotatePersonPhoto(_userPhotoUri.value, degrees)
-                _userPhotoUri.value = rotated
+            try {
+                _userPhotoUri.value = executeTryOnUseCase.rotatePersonPhoto(current, degrees)
+                _photoError.value = null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _photoError.value = error.message ?: "Could not rotate the personal photo."
             }
         }
     }
 
     fun clearUserPhoto() {
-        _userPhotoUri.value = ""
+        _userPhotoUri.value = null
+        _photoError.value = null
     }
 
     fun addGarment(item: ClothingItem) {
-        val selected = SelectedTryOnGarment(
-            slot = item.category,
-            name = item.name,
-            category = item.category,
-            imageRes = item.imageRes
+        addGarmentInternal(
+            SelectedTryOnGarment(
+                slot = item.category,
+                name = item.name,
+                category = item.category,
+                imageRes = item.imageRes,
+                imageUri = item.imageUri,
+                clothingItemId = item.id,
+                imageUrl = item.imageUrl,
+                catalogAssetName = item.catalogAssetName
+            )
         )
-        if (!_garments.value.any { it.name == item.name }) {
-            _garments.value = _garments.value + selected
-        }
+    }
+
+    private fun addGarmentInternal(garment: SelectedTryOnGarment) {
+        val selected = _garments.value.toMutableList()
+        selected.removeAll { it.category.equals(garment.category, ignoreCase = true) }
+        selected.add(garment)
+        _garments.value = selected
     }
 
     fun applyOutfit(outfit: Outfit) {
-        val mapped = outfit.items.map {
+        _garments.value = outfit.items.map { item ->
             SelectedTryOnGarment(
-                slot = it.category,
-                name = it.name,
-                category = it.category,
-                imageRes = it.imageRes
+                slot = item.category,
+                name = item.name,
+                category = item.category,
+                imageRes = item.imageRes,
+                imageUri = item.imageUri,
+                clothingItemId = item.id,
+                imageUrl = item.imageUrl,
+                catalogAssetName = item.catalogAssetName
             )
         }
-        _garments.value = mapped
     }
 
     fun removeGarment(garment: SelectedTryOnGarment) {
-        _garments.value = _garments.value.filterNot { it.name == garment.name }
+        _garments.value = _garments.value.filterNot {
+            it.name == garment.name && it.category == garment.category
+        }
     }
 
-    fun setFitType(ft: String) {
-        _fitType.value = ft
+    fun setFitType(value: String) {
+        _fitType.value = value
     }
 
-    fun setPose(p: String) {
-        _pose.value = p
+    fun setPose(value: String) {
+        _pose.value = value
     }
 
-    fun setLighting(l: String) {
-        _lighting.value = l
+    fun setLighting(value: String) {
+        _lighting.value = value
     }
 
     fun generateTryOn() {
-        viewModelScope.launch {
+        if (_isGenerating.value) return
+        generateJob = viewModelScope.launch {
             _isGenerating.value = true
+            _statusMessage.value = "Synthesizing AI virtual try-on..."
             _errorMessage.value = null
-            _statusMessage.value = "Generating virtual try-on with Gemini..."
             try {
                 val preview = executeTryOnUseCase.execute(
                     outfitId = 0L,
                     fitType = _fitType.value,
                     pose = _pose.value,
                     lighting = _lighting.value,
-                    userPhotoUri = _userPhotoUri.value,
+                    userPhotoUri = _userPhotoUri.value.orEmpty(),
                     garments = _garments.value
                 )
                 _currentPreview.value = preview
-            } catch (e: Exception) {
-                _errorMessage.value = e.message ?: "Try-on generation failed."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _errorMessage.value = error.message ?: "Try-on generation failed."
             } finally {
                 _isGenerating.value = false
                 _statusMessage.value = null
+                generateJob = null
             }
         }
     }
 
     fun cancelGeneration() {
+        generateJob?.cancel()
         _isGenerating.value = false
         _statusMessage.value = null
     }
@@ -199,60 +236,82 @@ class TryOnViewModel(
     }
 
     fun toggleSavedLook() {
-        val prev = _currentPreview.value ?: return
-        val updated = !prev.isSavedLook
+        val current = _currentPreview.value ?: return
+        val next = !current.isSavedLook
         viewModelScope.launch {
-            executeTryOnUseCase.setSavedLook(prev.id, updated)
-            _currentPreview.value = prev.copy(isSavedLook = updated)
+            try {
+                executeTryOnUseCase.setSavedLook(current.id, next)
+                if (_currentPreview.value?.id == current.id) {
+                    _currentPreview.value = current.copy(isSavedLook = next)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _errorMessage.value = error.message ?: "Could not update the saved look."
+            }
         }
     }
 
-    suspend fun saveToGallery(): Result<Uri> {
-        val path = _currentPreview.value?.generatedImagePath ?: return Result.failure(IllegalStateException("No generated image"))
-        return runCatching {
+    suspend fun saveToGallery(): Uri? {
+        val path = _currentPreview.value?.generatedImagePath ?: return null
+        return try {
             executeTryOnUseCase.saveGeneratedToGallery(path)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            _errorMessage.value = error.message ?: "Could not save the image to your gallery."
+            null
         }
+    }
+
+    suspend fun saveToGalleryResult(): Result<Uri> {
+        val path = _currentPreview.value?.generatedImagePath
+            ?: return Result.failure(IllegalStateException("No generated image is available."))
+        return runCatching { executeTryOnUseCase.saveGeneratedToGallery(path) }
     }
 
     fun saveToGallery(onSaved: (Uri?) -> Unit) {
-        val path = _currentPreview.value?.generatedImagePath ?: run { onSaved(null); return }
         viewModelScope.launch {
-            val uri = try {
-                executeTryOnUseCase.saveGeneratedToGallery(path)
-            } catch (_: Exception) {
-                null
-            }
-            onSaved(uri)
+            onSaved(saveToGallery())
         }
     }
 
     fun shareUriOrNull(): Uri? {
         val path = _currentPreview.value?.generatedImagePath ?: return null
-        return try {
-            executeTryOnUseCase.shareUriForGenerated(path)
-        } catch (_: Exception) {
-            null
-        }
+        return runCatching { executeTryOnUseCase.shareUriForGenerated(path) }.getOrNull()
     }
 
     fun selectHistoryPreview(preview: TryOnPreview) {
         _currentPreview.value = preview
     }
 
+    fun deleteHistoryEntry(preview: TryOnPreview) {
+        deleteHistoryEntry(preview.id)
+    }
+
     fun deleteHistoryEntry(id: Long) {
         viewModelScope.launch {
-            executeTryOnUseCase.deleteHistoryEntry(id)
-            if (_currentPreview.value?.id == id) {
-                _currentPreview.value = null
+            try {
+                executeTryOnUseCase.deleteHistoryEntry(id)
+                if (_currentPreview.value?.id == id) _currentPreview.value = null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _errorMessage.value = error.message ?: "Could not delete the try-on history entry."
             }
         }
     }
 
     fun cropPersonPhoto(left: Float, top: Float, right: Float, bottom: Float) {
+        val current = _userPhotoUri.value ?: return
         viewModelScope.launch {
-            if (_userPhotoUri.value.isNotBlank()) {
-                val cropped = executeTryOnUseCase.cropPersonPhoto(_userPhotoUri.value, left, top, right, bottom)
-                _userPhotoUri.value = cropped
+            try {
+                _userPhotoUri.value = executeTryOnUseCase.cropPersonPhoto(current, left, top, right, bottom)
+                _photoError.value = null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _photoError.value = error.message ?: "Could not crop the personal photo."
             }
         }
     }

@@ -13,14 +13,36 @@ import com.example.data.local.entity.UserProfileEntity
 import com.example.data.local.entity.WeeklyScheduleEntity
 import com.example.data.local.entity.WearHistoryEntity
 import com.example.data.local.entity.ShoppingItemEntity
-import com.example.data.local.entity.SyncQueueEntity
+import com.example.data.local.entity.ShoppingBudgetEntity
 import com.example.data.local.entity.TripEntity
+import com.example.data.local.entity.OutfitFeedbackEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface UserProfileDao {
-    @Query("SELECT * FROM user_profiles WHERE id = :id LIMIT 1")
-    fun getUserProfile(id: Long = 1L): Flow<UserProfileEntity?>
+    @Query("SELECT * FROM user_profiles WHERE ownerUid = :ownerUid AND id = :id LIMIT 1")
+    fun getUserProfile(ownerUid: String, id: Long = 1L): Flow<UserProfileEntity?>
+
+    @Query("SELECT * FROM user_profiles WHERE ownerUid = :ownerUid AND id = :id LIMIT 1")
+    suspend fun getUserProfileOnce(ownerUid: String, id: Long = 1L): UserProfileEntity?
+
+    @Query("SELECT * FROM user_profiles")
+    fun observeProfiles(): Flow<List<UserProfileEntity>>
+
+    @Query("""
+        UPDATE user_profiles
+        SET ownerUid = :ownerUid
+        WHERE id = 1
+            AND ownerUid = ''
+            AND NOT EXISTS (
+                SELECT 1 FROM user_profiles
+                WHERE id = 1 AND ownerUid = :ownerUid
+            )
+    """)
+    suspend fun claimLegacyProfile(ownerUid: String)
+
+    @Query("DELETE FROM user_profiles WHERE ownerUid = :ownerUid")
+    suspend fun deleteProfile(ownerUid: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOrUpdateProfile(profile: UserProfileEntity)
@@ -103,6 +125,9 @@ interface TryOnPreviewDao {
     @Query("SELECT * FROM try_on_previews WHERE id = :id LIMIT 1")
     suspend fun getTryOnPreviewById(id: Long): TryOnPreviewEntity?
 
+    @Query("SELECT generatedImagePath FROM try_on_previews WHERE outfitId = :outfitId AND fitType = 'Catalog' ORDER BY createdAt DESC LIMIT 1")
+    suspend fun getLatestCatalogImage(outfitId: Long): String?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTryOnPreview(preview: TryOnPreviewEntity): Long
 
@@ -160,8 +185,11 @@ interface WearHistoryDao {
 
 @Dao
 interface ShoppingItemDao {
-    @Query("SELECT * FROM shopping_items ORDER BY createdAt DESC")
+    @Query("SELECT * FROM shopping_items WHERE isDeleted = 0 ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<ShoppingItemEntity>>
+
+    @Query("SELECT * FROM shopping_items WHERE isDeleted = 0 AND status = 'PURCHASED' AND purchasedAt IS NOT NULL ORDER BY purchasedAt DESC")
+    fun observePurchaseHistory(): Flow<List<ShoppingItemEntity>>
 
     @Query("SELECT * FROM shopping_items")
     suspend fun snapshot(): List<ShoppingItemEntity>
@@ -169,8 +197,11 @@ interface ShoppingItemDao {
     @Query("SELECT * FROM shopping_items WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): ShoppingItemEntity?
 
-    @Query("SELECT * FROM shopping_items WHERE remoteId = :remoteId LIMIT 1")
-    suspend fun getByRemoteId(remoteId: String): ShoppingItemEntity?
+    @Query("SELECT * FROM shopping_items WHERE remoteId = :remoteId AND ownerUid = :ownerUid LIMIT 1")
+    suspend fun getByRemoteId(remoteId: String, ownerUid: String): ShoppingItemEntity?
+
+    @Query("UPDATE shopping_items SET favorite = :favorite, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun setFavorite(id: Long, favorite: Boolean, updatedAt: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(item: ShoppingItemEntity): Long
@@ -183,13 +214,15 @@ interface ShoppingItemDao {
 }
 
 @Dao
-interface SyncQueueDao {
-    @Query("SELECT * FROM sync_queue ORDER BY createdAt ASC")
-    fun observeAll(): Flow<List<SyncQueueEntity>>
+interface ShoppingBudgetDao {
+    @Query("SELECT * FROM shopping_budgets WHERE ownerUid = :ownerUid LIMIT 1")
+    fun observe(ownerUid: String): Flow<ShoppingBudgetEntity?>
+
+    @Query("SELECT * FROM shopping_budgets WHERE ownerUid = :ownerUid LIMIT 1")
+    suspend fun get(ownerUid: String): ShoppingBudgetEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(item: SyncQueueEntity): Long
-
+    suspend fun upsert(budget: ShoppingBudgetEntity)
 }
 
 @Dao
@@ -205,4 +238,24 @@ interface TripDao {
 
     @Query("DELETE FROM trips WHERE id = :id")
     suspend fun delete(id: Long)
+}
+
+@Dao
+interface OutfitFeedbackDao {
+    @Query("SELECT * FROM outfit_feedback WHERE ownerUid = :uid AND deleted = 0 ORDER BY updatedAt DESC")
+    fun observe(uid: String): Flow<List<OutfitFeedbackEntity>>
+    @Query("SELECT * FROM outfit_feedback WHERE ownerUid = :uid AND outfitId = :outfitId LIMIT 1")
+    suspend fun get(uid: String, outfitId: Long): OutfitFeedbackEntity?
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(row: OutfitFeedbackEntity): Long
+    @Query("DELETE FROM outfit_feedback WHERE ownerUid = :uid AND outfitId = :outfitId")
+    suspend fun delete(uid: String, outfitId: Long)
+    @Query("SELECT * FROM outfit_feedback WHERE synced = 0 AND ownerUid = :uid")
+    suspend fun pending(uid: String): List<OutfitFeedbackEntity>
+    @Query("UPDATE outfit_feedback SET synced = 1 WHERE feedbackId = :id")
+    suspend fun markSynced(id: Long)
+    @Query("UPDATE outfit_feedback SET deleted = 1, synced = 0 WHERE ownerUid = :uid AND outfitId = :outfitId")
+    suspend fun markDeleted(uid: String, outfitId: Long)
+    @Query("DELETE FROM outfit_feedback WHERE feedbackId = :id")
+    suspend fun purge(id: Long)
 }

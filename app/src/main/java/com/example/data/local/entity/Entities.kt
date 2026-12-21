@@ -68,7 +68,8 @@ data class ClothingItemEntity(
     val imageUrl: String? = null,
     val pattern: String = "",
     val ownerUid: String = "",
-    val catalogAssetName: String? = null
+    val catalogAssetName: String? = null,
+    @ColumnInfo(defaultValue = "'Men'") val collection: String = "Men"
 )
 
 @Entity(tableName = "outfits")
@@ -136,10 +137,10 @@ data class WeeklyScheduleEntity(
     val occasion: String = "Everyday",
     val reminderEnabled: Boolean = false,
     val reminderTimeMinutes: Int = 480,
+    @ColumnInfo(defaultValue = "540") val activityTimeMinutes: Int = 9 * 60,
     val notes: String = "",
     val wornAtEpochMillis: Long? = null,
-    val ownerUid: String = "",
-    @ColumnInfo(defaultValue = "540") val activityTimeMinutes: Int = 9 * 60
+    val ownerUid: String = ""
 )
 
 @Entity(tableName = "wear_history")
@@ -167,23 +168,20 @@ data class ShoppingItemEntity(
     val priority: String = "MEDIUM",
     val status: String = "NEEDED",
     val favorite: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis(),
     @ColumnInfo(defaultValue = "1") val quantity: Int = 1,
     val actualPrice: Double? = null,
     val purchasedAt: Long? = null,
-    @ColumnInfo(defaultValue = "0") val isDeleted: Boolean = false
+    @ColumnInfo(defaultValue = "0") val isDeleted: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "sync_queue")
-data class SyncQueueEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
-    val operation: String,
-    val entityType: String,
-    val entityId: Long,
-    val attemptCount: Int = 0,
-    val lastAttemptAt: Long = 0L,
-    val createdAt: Long = System.currentTimeMillis()
+@Entity(tableName = "shopping_budgets", primaryKeys = ["ownerUid"])
+data class ShoppingBudgetEntity(
+    val ownerUid: String,
+    val amount: Double = 0.0,
+    val currency: String = "USD",
+    val updatedAt: Long = 0L
 )
 
 @Entity(tableName = "trips")
@@ -206,4 +204,24 @@ data class TripEntity(
     @ColumnInfo(defaultValue = "NULL") val travelDistanceKm: Double? = null,
     @ColumnInfo(defaultValue = "NULL") val travelDurationHours: Double? = null,
     @ColumnInfo(defaultValue = "'Car'") val transportMode: String = "Car"
+)
+
+@Entity(tableName = "outfit_feedback", indices = [androidx.room.Index(value = ["ownerUid", "outfitId"], unique = true)])
+data class OutfitFeedbackEntity(
+    @PrimaryKey(autoGenerate = true) val feedbackId: Long = 0L,
+    val ownerUid: String,
+    val outfitId: Long,
+    val rating: Int? = null,
+    val reaction: String? = null,
+    val comment: String = "",
+    val outfitTitle: String,
+    val occasion: String,
+    val style: String,
+    val colors: String,
+    val categories: String,
+    val itemNames: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val synced: Boolean = false,
+    val deleted: Boolean = false
 )

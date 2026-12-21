@@ -1,0 +1,166 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function owns(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function isPublicCommunityPost(postId) {
+      let postPath = /databases/$(database)/documents/community_posts/$(postId);
+      return exists(postPath) && get(postPath).data.visibility == "PUBLIC";
+    }
+
+    function isCommunityPostOwner(postId) {
+      let postPath = /databases/$(database)/documents/community_posts/$(postId);
+      return isAuthenticated() &&
+        exists(postPath) &&
+        get(postPath).data.authorUid == request.auth.uid;
+    }
+
+    function isDeletingCommunityPost(postId) {
+      let postPath = /databases/$(database)/documents/community_posts/$(postId);
+      return isCommunityPostOwner(postId) &&
+        get(postPath).data.visibility == "DELETING";
+    }
+
+    // The client creates posts with serverTimestamp(), which resolves to request.time.
+    function isValidCommunityPost(data) {
+      return data.keys().hasAll([
+          "authorUid", "authorName", "caption", "imageUrl", "imagePath", "visibility", "createdAt"
+        ]) &&
+        data.keys().hasOnly([
+          "authorUid", "authorName", "caption", "imageUrl", "imagePath", "visibility", "createdAt"
+        ]) &&
+        data.authorUid == request.auth.uid &&
+        data.authorName is string &&
+        data.authorName.size() > 0 &&
+        data.authorName.size() <= 60 &&
+        data.caption is string &&
+        data.caption.size() > 0 &&
+        data.caption.size() <= 500 &&
+        data.visibility == "PUBLIC" &&
+        data.imagePath is string &&
+        data.imagePath.split("/").size() == 2 &&
+        data.imagePath.split("/")[0] == request.auth.uid &&
+        data.imagePath.matches("^[^/]+/[0-9a-fA-F-]{36}\\.(jpg|png|webp)$") &&
+        data.imageUrl is string &&
+        data.imageUrl == "https://zlhkzvaviuaihnguzqus.supabase.co/storage/v1/object/public/community-posts/" + data.imagePath &&
+        data.createdAt == request.time;
+    }
+
+    function isValidCommunityLike(data, uid) {
+      return data.keys().hasAll(["uid", "createdAt"]) &&
+        data.keys().hasOnly(["uid", "createdAt"]) &&
+        data.uid == uid &&
+        data.createdAt == request.time;
+    }
+
+    function isValidCommunityComment(data) {
+      return data.keys().hasAll(["authorUid", "authorName", "text", "createdAt"]) &&
+        data.keys().hasOnly(["authorUid", "authorName", "text", "createdAt"]) &&
+        data.authorUid == request.auth.uid &&
+        data.authorName is string &&
+        data.authorName.size() > 0 &&
+        data.authorName.size() <= 60 &&
+        data.text is string &&
+        data.text.size() > 0 &&
+        data.text.size() <= 300 &&
+        data.createdAt == request.time;
+    }
+
+    // Post owners may only change visibility as part of starting or rolling back deletion.
+    function isValidCommunityPostDeleteUpdate() {
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      return isAuthenticated() &&
+        resource.data.authorUid == request.auth.uid &&
+        changedKeys.hasOnly(["visibility", "deletingAt"]) &&
+        (
+          (
+            resource.data.visibility == "PUBLIC" &&
+            request.resource.data.visibility == "DELETING" &&
+            request.resource.data.deletingAt == request.time
+          ) ||
+          (
+            resource.data.visibility == "DELETING" &&
+            request.resource.data.visibility == "PUBLIC" &&
+            !("deletingAt" in request.resource.data)
+          )
+        );
+    }
+
+    match /users/{uid} {
+      // Profile documents contain private account and style information.
+      allow read: if owns(uid);
+      allow create, update: if owns(uid) && request.resource.data.uid == uid;
+      allow delete: if owns(uid);
+    }
+
+    match /wardrobe_items/{uid} {
+      allow read, write: if owns(uid);
+    }
+
+    match /shopping_items/{uid} {
+      allow read, write: if owns(uid);
+    }
+
+    match /community_posts/{postId} {
+      // Firestore rules are not filters; feed queries must include visibility == PUBLIC.
+      // Community reads remain limited to signed-in app users.
+      allow get: if isAuthenticated() &&
+        (
+          resource.data.visibility == "PUBLIC" ||
+          (
+            resource.data.authorUid == request.auth.uid &&
+            resource.data.visibility == "DELETING"
+          )
+        );
+      allow list: if isAuthenticated() && resource.data.visibility == "PUBLIC";
+      allow create: if isAuthenticated() && isValidCommunityPost(request.resource.data);
+      allow update: if isValidCommunityPostDeleteUpdate();
+      allow delete: if isAuthenticated() &&
+        resource.data.authorUid == request.auth.uid &&
+        resource.data.visibility == "DELETING";
+
+      match /likes/{uid} {
+        allow get: if owns(uid) && isPublicCommunityPost(postId);
+        // Only the post owner can enumerate likes while the post is being deleted.
+        allow list: if isDeletingCommunityPost(postId);
+        allow create: if owns(uid) &&
+          isPublicCommunityPost(postId) &&
+          isValidCommunityLike(request.resource.data, uid);
+        allow update: if false;
+        allow delete: if
+          (owns(uid) && isPublicCommunityPost(postId)) ||
+          isDeletingCommunityPost(postId);
+      }
+
+      match /comments/{commentId} {
+        allow get, list: if isAuthenticated() &&
+          (
+            isPublicCommunityPost(postId) ||
+            isDeletingCommunityPost(postId)
+          );
+        allow create: if isAuthenticated() &&
+          isPublicCommunityPost(postId) &&
+          isValidCommunityComment(request.resource.data);
+        allow update: if false;
+        allow delete: if
+          (
+            isAuthenticated() &&
+            isPublicCommunityPost(postId) &&
+            resource.data.authorUid == request.auth.uid
+          ) ||
+          isDeletingCommunityPost(postId);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

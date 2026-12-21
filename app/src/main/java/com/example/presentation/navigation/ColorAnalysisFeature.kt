@@ -83,7 +83,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
-data class ColorAnalysisUiState(
+data class LegacyColorAnalysisUiState(
     val selectedPhotoPath: String? = null,
     val selectedPhoto: Bitmap? = null,
     val isPreparingPhoto: Boolean = false,
@@ -93,14 +93,14 @@ data class ColorAnalysisUiState(
     val savedProfile: UserProfile? = null
 )
 
-class ColorAnalysisViewModel(
+class LegacyColorAnalysisViewModel(
     private val userProfileUseCase: UserProfileUseCase,
     private val apiKeyManager: ApiKeyManager,
     context: Context
 ) : ViewModel() {
     private val appContext = context.applicationContext
-    private val _uiState = MutableStateFlow(ColorAnalysisUiState())
-    val uiState: StateFlow<ColorAnalysisUiState> = _uiState.asStateFlow()
+    private val _uiState = MutableStateFlow(LegacyColorAnalysisUiState())
+    val uiState: StateFlow<LegacyColorAnalysisUiState> = _uiState.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -327,8 +327,8 @@ class ColorAnalysisViewModel(
 }
 
 @Composable
-fun ColorAnalysisScreen(
-    viewModel: ColorAnalysisViewModel,
+fun LegacyColorAnalysisScreen(
+    viewModel: LegacyColorAnalysisViewModel,
     onNavigateBack: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()

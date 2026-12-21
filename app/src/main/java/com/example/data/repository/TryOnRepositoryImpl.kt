@@ -20,7 +20,10 @@ import com.example.data.sync.SyncManager
 import com.example.domain.model.SelectedTryOnGarment
 import com.example.domain.model.TryOnGenerationException
 import com.example.domain.model.TryOnPreview
+import com.example.domain.model.Outfit
+import com.example.domain.model.previewCacheKey
 import com.example.domain.repository.TryOnRepository
+import com.example.presentation.common.WearWiseDrawables
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -40,6 +43,66 @@ class TryOnRepositoryImpl(
         return database.tryOnPreviewDao().getAllTryOnPreviews().map { list ->
             list.map { it.toDomain() }
         }
+    }
+
+    override suspend fun getCachedOutfitPreview(outfitKey: Long): String? = withContext(Dispatchers.IO) {
+        database.tryOnPreviewDao().getLatestCatalogImage(outfitKey)?.takeIf { java.io.File(it).isFile }
+    }
+
+    /** Generates and Room-caches a full-body catalog try-on using the selected wardrobe images. */
+    override suspend fun generateOutfitPreview(outfit: Outfit, modelImageRes: Int): String = withContext(Dispatchers.IO) {
+        if (outfit.items.isEmpty()) throw TryOnGenerationException.InvalidImage(
+            "Add clothing with photos to your wardrobe before creating a full-body look."
+        )
+        val modelImage = fileStore.encodeDrawable(context, modelImageRes)
+            ?: throw TryOnGenerationException.InvalidImage("The full-body model reference could not be loaded.")
+        val garments = outfit.items.take(6).map { item ->
+            SelectedTryOnGarment(
+                slot = item.category,
+                name = item.name,
+                category = item.category,
+                imageRes = item.imageRes,
+                imageUri = item.imageUri,
+                clothingItemId = item.id,
+                imageUrl = item.imageUrl,
+                catalogAssetName = item.catalogAssetName
+            )
+        }
+        val encodedGarments = garments.mapNotNull { encodeGarment(it) }
+        val summary = garments.joinToString("; ") { "${it.category}: ${it.name}" }
+        val bitmap = imageProvider.generateTryOn(
+            VirtualTryOnRequest(
+                personImage = modelImage,
+                garmentImages = encodedGarments,
+                garments = garments,
+                fitType = "Catalog",
+                pose = "Full-body standing",
+                lighting = "Soft studio",
+                apiKey = apiKeyManager.getEffectiveApiKey()
+            )
+        )
+        val baos = java.io.ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, baos)
+        val bytes = baos.toByteArray()
+        val generatedPath = fileStore.persistGeneratedBytes(bytes).getOrNull() ?: error("Failed to save image")
+        val entity = TryOnPreviewEntity(
+            outfitId = outfit.id,
+            userPhotoPath = null,
+            generatedImagePath = generatedPath,
+            previewImageRes = null,
+            harmonyScore = outfit.score,
+            fitType = "Catalog",
+            pose = "Full-body standing",
+            lighting = "Soft studio",
+            activePiecesCount = garments.size,
+            isSavedLook = false,
+            garmentSummary = summary,
+            createdAt = System.currentTimeMillis()
+        )
+        val id = database.tryOnPreviewDao().insertTryOnPreview(entity)
+        syncManager.enqueue("CREATE", "tryon", id)
+        runCatching { cloudStore?.upsertMetadata(entity.copy(id = id).toDomain()) }
+        generatedPath
     }
 
     override suspend fun deleteTryOnPreview(id: Long) {
@@ -110,6 +173,9 @@ class TryOnRepositoryImpl(
         if (garments.isEmpty()) {
             throw TryOnGenerationException.InvalidImage("Select at least one clothing item.")
         }
+        if (apiKey.isBlank()) {
+            throw TryOnGenerationException.InvalidImage("Add a Gemini API key in Profile before generating a try-on.")
+        }
 
         val personImage = try {
             fileStore.encodeForApi(userPhotoUri)
@@ -118,36 +184,39 @@ class TryOnRepositoryImpl(
         }
 
         val clothingImages = garments.map { garment ->
-            encodeGarment(garment) ?: throw TryOnGenerationException.InvalidImage(
-                "Could not read the selected clothing image for ${garment.name}. Upload another photo or choose a wardrobe item with an image."
-            )
+            encodeGarment(garment)
         }
         val garmentsText = garments.joinToString("; ") { "${it.category}: ${it.name}" }
-        val prompt = TryOnPromptBuilder.build(
-            garmentsText,
+        val prompt = TryOnPromptBuilder.buildPrompt(
+            garments,
             fitType,
             pose,
-            lighting,
-            clothingImages.size
+            lighting
         )
 
-        val bytes = imageProvider.generate(
-            apiKey,
+        val bitmap = imageProvider.generateTryOn(
             VirtualTryOnRequest(
                 personImage = personImage,
-                clothingImages = clothingImages,
-                prompt = prompt
+                garmentImages = clothingImages,
+                garments = garments,
+                fitType = fitType,
+                pose = pose,
+                lighting = lighting,
+                apiKey = apiKey
             )
         )
-        if (bytes.isEmpty()) {
-            throw TryOnGenerationException.NoImageReturned()
+        if (!TryOnImageValidator.validate(bitmap)) {
+            throw TryOnGenerationException.NoImageReturned("Gemini returned an invalid image.")
         }
-        val generatedBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, generatedBounds)
-        TryOnImageValidator.validate("image/jpeg", bytes.size, generatedBounds.outWidth, generatedBounds.outHeight)
-            .getOrElse { throw TryOnGenerationException.InvalidImage(it.message ?: "Gemini returned an invalid image.") }
+        val baos = java.io.ByteArrayOutputStream()
+        check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, baos)) {
+            "Could not encode Gemini's generated image."
+        }
+        val bytes = baos.toByteArray()
+        check(bytes.isNotEmpty()) { "Gemini's generated image was empty." }
 
         val generatedPath = fileStore.persistGeneratedBytes(bytes)
+            .getOrElse { throw IllegalStateException("Could not save Gemini's generated image.", it) }
         val previewEntity = TryOnPreviewEntity(
             outfitId = outfitId,
             userPhotoPath = userPhotoUri,
@@ -173,30 +242,32 @@ class TryOnRepositoryImpl(
         saved
     }
 
-    private fun encodeGarment(garment: SelectedTryOnGarment): EncodedTryOnImage? {
+    private fun encodeGarment(garment: SelectedTryOnGarment): EncodedTryOnImage {
         val uri = garment.imageUri
         if (!uri.isNullOrBlank()) {
-            return try {
-                fileStore.encodeForApi(uri)
-            } catch (_: Exception) {
-                null
-            }
+            return fileStore.encodeForApi(uri)
+                ?: error("Could not read the selected ${garment.category} image.")
         }
         val remoteUrl = garment.imageUrl
         if (!remoteUrl.isNullOrBlank()) {
-            return try {
-                val bytes = java.net.URL(remoteUrl).openStream().use { it.readBytes() }
-                val file = java.io.File(context.cacheDir, "wardrobe_${System.currentTimeMillis()}.jpg")
-                file.writeBytes(bytes)
-                fileStore.encodeForApi(file.absolutePath)
-            } catch (_: Exception) {
-                null
+            val connection = java.net.URL(remoteUrl).openConnection().apply {
+                connectTimeout = 15_000
+                readTimeout = 30_000
             }
+            val bytes = connection.getInputStream().use { it.readBytes() }
+            val file = java.io.File(context.cacheDir, "wardrobe_${System.currentTimeMillis()}.jpg")
+            file.writeBytes(bytes)
+            return fileStore.encodeForApi(file.absolutePath)
+                ?: error("Could not read the selected ${garment.category} image.")
         }
         val res = garment.imageRes ?: garment.catalogAssetName?.let {
             context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 }
-        } ?: return null
-        return fileStore.encodeDrawable(res)
+        }
+        if (res != null) {
+            return fileStore.encodeDrawable(context, res)
+                ?: error("Could not load the selected ${garment.category} image.")
+        }
+        error("The selected ${garment.category} item has no usable image.")
     }
 
     private fun wrapImageError(error: Throwable): TryOnGenerationException {

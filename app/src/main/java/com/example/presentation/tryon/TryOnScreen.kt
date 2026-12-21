@@ -154,7 +154,7 @@ fun TryOnScreen(
     }
 
     fun launchCameraCapture() {
-        val uri = fileStore.createCameraOutputUri()
+        val (uri, _) = fileStore.createCameraOutputUri()
         pendingCameraUri = uri
         cameraLauncher.launch(uri)
     }
@@ -334,7 +334,7 @@ fun TryOnScreen(
                                 val result = viewModel.saveToGallery()
                                 Toast.makeText(
                                     context,
-                                    if (result.isSuccess) "Saved to Pictures/WearWise" else (result.exceptionOrNull()?.message ?: "Download failed"),
+                                    if (result != null) "Saved to Pictures/WearWise" else "Download failed",
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -975,5 +975,3 @@ fun ComparisonBadge(text: String, modifier: Modifier = Modifier) {
         Text(text, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
-
-

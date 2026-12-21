@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<paths>
-    <files-path name="tryon_media" path="tryon_media/" />
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <files-path name="tryon_images" path="tryon_images/" />
+    <files-path name="tryon_media_legacy" path="tryon_media/" />
+    <files-path name="files" path="." />
+    <cache-path name="cache" path="." />
+    <external-files-path name="external_files" path="." />
+    <external-cache-path name="external_cache" path="." />
 </paths>

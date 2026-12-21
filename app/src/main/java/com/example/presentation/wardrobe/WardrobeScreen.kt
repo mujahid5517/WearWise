@@ -51,6 +51,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,15 +71,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import coil.compose.AsyncImage
 import com.example.data.local.ApiKeyManager
 import com.example.data.media.TryOnFileStore
 import com.example.data.remote.GeminiClient
-import com.example.data.remote.GeminiContent
-import com.example.data.remote.GeminiGenerateContentRequest
-import com.example.data.remote.GeminiInlineData
-import com.example.data.remote.GeminiPart
-import com.example.data.remote.generateTextContent
 import com.example.domain.model.ClothingItem
 import com.example.domain.model.WardrobeTaxonomy
 import com.example.domain.usecase.ManageWardrobeUseCase
@@ -102,8 +99,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Job
+import org.json.JSONObject
 
-data class WardrobeSuggestion(val category: String, val subcategory: String, val color: String, val pattern: String, val description: String)
+data class WardrobeSuggestion(
+    val name: String = "",
+    val collection: String = "Unisex",
+    val category: String,
+    val subcategory: String,
+    val color: String,
+    val pattern: String,
+    val brand: String = "",
+    val season: String = "All Season",
+    val occasion: String = "Everyday",
+    val description: String
+)
 
 class WardrobeViewModel(
     private val manageWardrobeUseCase: ManageWardrobeUseCase,
@@ -118,10 +128,14 @@ class WardrobeViewModel(
     val saving = _saving.asStateFlow()
     private val _suggesting = MutableStateFlow(false)
     val suggesting = _suggesting.asStateFlow()
+    private val _recognitionStatus = MutableStateFlow<String?>(null)
+    val recognitionStatus = _recognitionStatus.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
+    private var recognitionJob: Job? = null
+    private var recognitionToken = 0L
 
-    fun clearError() { _error.value = null }
+    fun clearError() { _error.value = null; _recognitionStatus.value = null }
     fun setError(message: String) { _error.value = message }
     suspend fun persistPhoto(uri: String): String = manageWardrobeUseCase.persistClothingImage(uri)
 
@@ -147,43 +161,81 @@ class WardrobeViewModel(
     fun delete(item: ClothingItem) { viewModelScope.launch { manageWardrobeUseCase.deleteItem(item.id) } }
 
     fun suggestFromPhoto(path: String, onSuggestion: (WardrobeSuggestion) -> Unit) {
-        viewModelScope.launch {
+        val token = ++recognitionToken
+        recognitionJob?.cancel()
+        recognitionJob = viewModelScope.launch {
             _suggesting.value = true
             _error.value = null
+            _recognitionStatus.value = null
             try {
                 val key = apiKeyManager?.getEffectiveApiKey().orEmpty()
-                require(key.isNotBlank()) { "Add a Gemini API key in Profile to request clothing suggestions. You can still enter details manually." }
+                require(key.isNotBlank()) { "AI recognition is unavailable because no Gemini API key is configured. You can continue adding clothing manually." }
                 val image = withContext(Dispatchers.IO) { fileStore?.encodeForApi(path) }
-                    ?: error("Image analysis is unavailable.")
-                val prompt = "Analyze this clothing photo. Reply with exactly five lines, no markdown: category (one of Tops, Bottoms, Outerwear, Dresses and One-Piece, Shoes, Accessories); subcategory; dominant color; visible pattern (or Solid); one concise visual description. Do not infer brand or size."
-                val result = GeminiClient.apiService.generateTextContent(
-                    key,
-                    GeminiGenerateContentRequest(
-                        contents = listOf(GeminiContent(listOf(
-                            GeminiPart(text = prompt),
-                            GeminiPart(inlineData = GeminiInlineData(image.mimeType, image.base64Data))
-                        )))
-                ))
-                val lines = result.candidates?.firstOrNull()?.content?.parts.orEmpty()
-                    .mapNotNull { it.text?.trim() }.firstOrNull().orEmpty().lines().map { it.trim() }
-                require(lines.size >= 5) { "AI did not return usable suggestions. Enter the details manually." }
-                val categoryLine = lines[0].substringAfter(":", lines[0]).trim()
-                val category = WardrobeTaxonomy.categories.keys.firstOrNull { categoryLine.equals(it, true) }
-                    ?: WardrobeTaxonomy.categories.keys.firstOrNull { categoryLine.contains(it, true) }
-                    ?: when {
-                        categoryLine.contains("shirt", true) || categoryLine.contains("blouse", true) -> "Tops"
-                        categoryLine.contains("jean", true) || categoryLine.contains("trouser", true) || categoryLine.contains("short", true) -> "Bottoms"
-                        categoryLine.contains("shoe", true) || categoryLine.contains("sneaker", true) || categoryLine.contains("boot", true) -> "Shoes"
-                        categoryLine.contains("dress", true) || categoryLine.contains("jumpsuit", true) -> "Dresses and One-Piece"
-                        categoryLine.contains("coat", true) || categoryLine.contains("jacket", true) || categoryLine.contains("blazer", true) -> "Outerwear"
-                        categoryLine.contains("accessor", true) || categoryLine.contains("bag", true) -> "Accessories"
-                        else -> error("AI category was unclear. Enter the category manually.")
-                    }
-                onSuggestion(WardrobeSuggestion(category, lines[1], lines[2], lines[3], lines.drop(4).joinToString(" ")))
+                    ?: error("This image could not be read. You can continue adding clothing manually.")
+                val prompt = """
+                    Analyze the visible clothing item in this image. Return ONLY one valid JSON object with exactly these keys:
+                    name, collection, category, subcategory, color, pattern, brand, season, occasion, description.
+                    Use collection Men, Women, or Unisex; category one of Tops, Bottoms, Outerwear, Dresses and One-Piece, Shoes, Accessories;
+                    season one of All Season, Spring, Summer, Autumn, Winter; occasion one of Everyday, Work, Formal, Party, Sport, Travel.
+                    Use the closest clothing type for subcategory. Set brand to an empty string unless a logo or label is visibly identifiable.
+                    Do not infer size, price, material, or any information that is not visible. If gender is not visually clear, use Unisex.
+                    Keep description concise. Do not include markdown fences or extra text.
+                """.trimIndent()
+                val result = GeminiClient.analyzeClothing(key, prompt, image.mimeType, image.base64Data)
+                val suggestion = parseWardrobeSuggestion(result)
+                if (token != recognitionToken) return@launch
+                onSuggestion(suggestion)
+                _recognitionStatus.value = "Clothing information generated successfully."
             } catch (e: Exception) {
-                _error.value = e.message ?: "Image analysis failed. Enter the details manually."
-            } finally { _suggesting.value = false }
+                if (e is CancellationException) throw e
+                if (token == recognitionToken) {
+                    val message = if (keyIsMissing(e)) {
+                        e.message.orEmpty()
+                    } else {
+                        GeminiClient.describeConnectionFailure(e, apiKeyManager?.getEffectiveApiKey().orEmpty(), "clothing recognition")
+                    }
+                    _error.value = "$message You can continue adding your clothing manually."
+                }
+            } finally {
+                if (token == recognitionToken) _suggesting.value = false
+            }
         }
+    }
+
+    private fun keyIsMissing(error: Exception): Boolean =
+        error.message.orEmpty().contains("no Gemini API key", ignoreCase = true)
+
+    private fun parseWardrobeSuggestion(raw: String): WardrobeSuggestion {
+        val jsonText = raw.substringAfter('{', "").substringBeforeLast('}', "")
+        require(jsonText.isNotBlank()) { "AI returned an invalid clothing response." }
+        val json = JSONObject("{$jsonText}")
+        fun value(key: String): String = json.optString(key, "").trim().takeUnless { it.equals("null", true) }.orEmpty()
+        val categoryText = value("category")
+        val category = WardrobeTaxonomy.categories.keys.firstOrNull { it.equals(categoryText, true) }
+            ?: WardrobeTaxonomy.categories.keys.firstOrNull { categoryText.contains(it, true) }
+            ?: error("AI returned an unknown clothing category.")
+        val typeText = value("subcategory")
+        val subcategory = WardrobeTaxonomy.categories[category].orEmpty().firstOrNull {
+            it.equals(typeText, true) || typeText.contains(it, true) || it.contains(typeText, true)
+        } ?: typeText.takeIf { it.isNotBlank() } ?: error("AI did not return a clothing type.")
+        val collection = listOf("Men", "Women", "Unisex").firstOrNull { it.equals(value("collection"), true) } ?: "Unisex"
+        val season = WardrobeTaxonomy.seasons.firstOrNull { it.equals(value("season"), true) } ?: "All Season"
+        val occasion = WardrobeTaxonomy.occasions.firstOrNull { it.equals(value("occasion"), true) } ?: "Everyday"
+        val name = value("name")
+        val color = value("color")
+        require(name.isNotBlank() && color.isNotBlank()) { "AI did not return a usable clothing name and color." }
+        return WardrobeSuggestion(
+            name = name,
+            collection = collection,
+            category = category,
+            subcategory = subcategory,
+            color = color,
+            pattern = value("pattern").ifBlank { "Solid" },
+            brand = value("brand"),
+            season = season,
+            occasion = occasion,
+            description = value("description")
+        )
     }
 }
 
@@ -201,8 +253,10 @@ fun WardrobeScreen(
     val uploadProgress by viewModel.uploadProgress.collectAsState()
     val saving by viewModel.saving.collectAsState()
     val suggesting by viewModel.suggesting.collectAsState()
+    val recognitionStatus by viewModel.recognitionStatus.collectAsState()
     val error by viewModel.error.collectAsState()
     var search by remember { mutableStateOf("") }
+    var collection by remember { mutableStateOf("All") }
     var category by remember { mutableStateOf("All") }
     var subcategory by remember { mutableStateOf("All types") }
     var color by remember { mutableStateOf("All colors") }
@@ -216,6 +270,7 @@ fun WardrobeScreen(
     var showAdd by remember { mutableStateOf(false) }
     var showCatalog by remember { mutableStateOf(false) }
     var selectedPhotoPath by remember { mutableStateOf<String?>(null) }
+    var autoRecognitionEnabled by remember { mutableStateOf(false) }
     var pendingCamera by remember { mutableStateOf<Uri?>(null) }
     val fileStore = remember { TryOnFileStore(context) }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -231,17 +286,18 @@ fun WardrobeScreen(
     }
     val cameraPermission = rememberPermissionState(Manifest.permission.CAMERA) { granted ->
         if (granted) {
-            val uri = fileStore.createCameraOutputUri()
+            val (uri, _) = fileStore.createCameraOutputUri()
             pendingCamera = uri
             cameraPicker.launch(uri)
         } else viewModel.setError("Camera permission was denied. You can still choose a clothing photo from the gallery.")
     }
     val categories = listOf("All") + (WardrobeTaxonomy.categories.keys + items.map { it.category }).distinct()
-    val filtered = remember(items, search, category, subcategory, color, season, occasion, brand, favoritesOnly, sort) {
+    val filtered = remember(items, search, collection, category, subcategory, color, season, occasion, brand, favoritesOnly, sort) {
         val matches = items.filter { item ->
             val queryMatch = search.isBlank() || listOf(item.name, item.brand, item.category, item.subcategory, item.color)
                 .any { it.contains(search, true) }
-            queryMatch && (category == "All" || item.category.equals(category, true)) &&
+            queryMatch && (collection == "All" || item.collection.equals(collection, true)) &&
+                (category == "All" || item.category.equals(category, true)) &&
                 (subcategory == "All types" || item.subcategory.equals(subcategory, true)) &&
                 (color == "All colors" || item.color.equals(color, true)) &&
                 (season == "All seasons" || item.season.equals(season, true)) &&
@@ -267,7 +323,7 @@ fun WardrobeScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(onClick = { showCatalog = true }, colors = ButtonDefaults.textButtonColors(contentColor = CoutureAmber)) { Text("Catalog") }
-                    Button(onClick = { editingItem = null; selectedPhotoPath = null; viewModel.clearError(); showAdd = true }, colors = ButtonDefaults.buttonColors(containerColor = RoyalElectricViolet)) {
+                    Button(onClick = { editingItem = null; selectedPhotoPath = null; autoRecognitionEnabled = false; viewModel.clearError(); showAdd = true }, colors = ButtonDefaults.buttonColors(containerColor = RoyalElectricViolet)) {
                         Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Add clothing")
                     }
                 }
@@ -291,12 +347,20 @@ fun WardrobeScreen(
                 ), singleLine = true
             )
             Spacer(Modifier.height(10.dp))
+            Text("Clothing Collection", color = TextSecondary, fontWeight = FontWeight.Medium, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("All", "Men", "Women", "Unisex").forEach { value ->
+                    FilterChip(value, collection == value) { collection = value; category = "All"; subcategory = "All types" }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 categories.forEach { value -> FilterChip(value, category == value) { category = value } }
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ChoiceMenu("Type", listOf("All types") + items.filter { category == "All" || it.category.equals(category, true) }.map { it.subcategory }.filter { it.isNotBlank() }.distinct(), subcategory) { subcategory = it }
+                ChoiceMenu("Type", listOf("All types") + items.filter { (collection == "All" || it.collection.equals(collection, true)) && (category == "All" || it.category.equals(category, true)) }.map { it.subcategory }.filter { it.isNotBlank() }.distinct(), subcategory) { subcategory = it }
                 ChoiceMenu("Color", listOf("All colors") + items.map { it.color }.filter { it.isNotBlank() }.distinct(), color) { color = it }
                 ChoiceMenu("Season", listOf("All seasons") + WardrobeTaxonomy.seasons, season) { season = it }
                 ChoiceMenu("Occasion", listOf("All occasions") + WardrobeTaxonomy.occasions, occasion) { occasion = it }
@@ -304,8 +368,8 @@ fun WardrobeScreen(
                 ChoiceMenu("Sort", listOf("Recently added", "Alphabetical", "Oldest first", "Most worn"), sort) { sort = it }
                 FilterChip(if (favoritesOnly) "♥ Favorites" else "♡ Favorites", favoritesOnly) { favoritesOnly = !favoritesOnly }
             }
-            val activeFilters = category != "All" || subcategory != "All types" || color != "All colors" || season != "All seasons" || occasion != "All occasions" || brand != "All brands" || favoritesOnly || search.isNotBlank()
-            if (activeFilters) TextButton(onClick = { search = ""; category = "All"; subcategory = "All types"; color = "All colors"; season = "All seasons"; occasion = "All occasions"; brand = "All brands"; favoritesOnly = false }) { Text("Clear filters", color = CoutureAmber) }
+            val activeFilters = collection != "All" || category != "All" || subcategory != "All types" || color != "All colors" || season != "All seasons" || occasion != "All occasions" || brand != "All brands" || favoritesOnly || search.isNotBlank()
+            if (activeFilters) TextButton(onClick = { search = ""; collection = "All"; category = "All"; subcategory = "All types"; color = "All colors"; season = "All seasons"; occasion = "All occasions"; brand = "All brands"; favoritesOnly = false }) { Text("Clear filters", color = CoutureAmber) }
             if (!syncMessage.isNullOrBlank()) Text(syncMessage!!, color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
             Spacer(Modifier.height(8.dp))
             if (filtered.isEmpty()) {
@@ -359,19 +423,22 @@ fun WardrobeScreen(
             item = editingItem,
             photoPath = selectedPhotoPath,
             onPhotoPath = { selectedPhotoPath = it },
+            autoRecognitionEnabled = autoRecognitionEnabled,
+            onToggleAutoRecognition = { autoRecognitionEnabled = it },
+            recognitionStatus = recognitionStatus,
             saving = saving,
             suggesting = suggesting,
             uploadProgress = uploadProgress,
             error = error,
-            onDismiss = { showAdd = false; editingItem = null; selectedPhotoPath = null; viewModel.clearError() },
+            onDismiss = { showAdd = false; editingItem = null; selectedPhotoPath = null; autoRecognitionEnabled = false; viewModel.clearError() },
             onPickGallery = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             onTakePhoto = {
                 if (cameraPermission.status.isGranted) {
-                    val uri = fileStore.createCameraOutputUri(); pendingCamera = uri; cameraPicker.launch(uri)
+                    val (uri, _) = fileStore.createCameraOutputUri(); pendingCamera = uri; cameraPicker.launch(uri)
                 } else cameraPermission.launchPermissionRequest()
             },
             onSuggest = { path, apply -> viewModel.suggestFromPhoto(path, apply) },
-            onSave = { value -> viewModel.save(value, editingItem?.id) { if (it) { showAdd = false; editingItem = null; selectedPhotoPath = null } } }
+            onSave = { value -> viewModel.save(value, editingItem?.id) { if (it) { showAdd = false; editingItem = null; selectedPhotoPath = null; autoRecognitionEnabled = false } } }
         )
     }
     selectedItem?.let { item ->
@@ -379,7 +446,7 @@ fun WardrobeScreen(
             item = item,
             onDismiss = { selectedItem = null },
             onFavorite = { viewModel.toggleFavorite(item) },
-            onEdit = { selectedItem = null; editingItem = item; selectedPhotoPath = item.imageUri; viewModel.clearError() },
+            onEdit = { selectedItem = null; editingItem = item; selectedPhotoPath = item.imageUri; autoRecognitionEnabled = false; viewModel.clearError() },
             onDelete = { viewModel.delete(item); selectedItem = null },
             onTryOn = { selectedItem = null; onUseInTryOn(item) }
         )
@@ -409,12 +476,15 @@ private fun WardrobeClothingCard(item: ClothingItem, onClick: () -> Unit, onFavo
 @Composable
 private fun WardrobeItemDialog(
     item: ClothingItem?, photoPath: String?, onPhotoPath: (String?) -> Unit,
+    autoRecognitionEnabled: Boolean, onToggleAutoRecognition: (Boolean) -> Unit,
+    recognitionStatus: String?,
     saving: Boolean, suggesting: Boolean, uploadProgress: Float?, error: String?, onDismiss: () -> Unit,
     onPickGallery: () -> Unit, onTakePhoto: () -> Unit,
     onSuggest: (String, (WardrobeSuggestion) -> Unit) -> Unit,
     onSave: (ClothingItem) -> Unit
 ) {
     var name by remember(item) { mutableStateOf(item?.name.orEmpty()) }
+    var collection by remember(item) { mutableStateOf(item?.collection ?: "Men") }
     var category by remember(item) { mutableStateOf(item?.category ?: "Tops") }
     var subcategory by remember(item) { mutableStateOf(item?.subcategory.orEmpty()) }
     var color by remember(item) { mutableStateOf(item?.color.orEmpty()) }
@@ -425,10 +495,21 @@ private fun WardrobeItemDialog(
     var occasion by remember(item) { mutableStateOf(item?.occasion ?: "Everyday") }
     var description by remember(item) { mutableStateOf(item?.description.orEmpty()) }
     var validationError by remember(item) { mutableStateOf<String?>(null) }
+    var lastAutoAnalyzedPath by remember(item) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val imageUri = if (photoPath == "__REMOVE__") null else photoPath ?: item?.imageUri
     val previewUri: Any? = imageUri ?: item?.imageUrl ?: item?.imageRes ?: item?.catalogAssetName?.let {
         context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 }
+    }
+    LaunchedEffect(photoPath, autoRecognitionEnabled) {
+        if (autoRecognitionEnabled && photoPath != null && photoPath != "__REMOVE__" && photoPath != lastAutoAnalyzedPath) {
+            lastAutoAnalyzedPath = photoPath
+            onSuggest(photoPath) { s ->
+                name = s.name; collection = s.collection; category = s.category; subcategory = s.subcategory
+                color = s.color; pattern = s.pattern; brand = s.brand; season = s.season
+                occasion = s.occasion; description = s.description
+            }
+        }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -439,19 +520,35 @@ private fun WardrobeItemDialog(
                     Button(onClick = onTakePhoto, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = CardElevated)) { Icon(Icons.Default.CameraAlt, null); Text("Camera") }
                     Button(onClick = onPickGallery, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = CardElevated)) { Icon(Icons.Default.Image, null); Text("Gallery") }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip("AI auto recognition", autoRecognitionEnabled) { onToggleAutoRecognition(!autoRecognitionEnabled) }
+                    Text("Optional", color = TextSecondary, fontSize = 11.sp)
+                }
                 if (previewUri != null) {
                     AsyncImage(previewUri, "Selected clothing photo", Modifier.fillMaxWidth().height(175.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
                     TextButton(onClick = { onPhotoPath("__REMOVE__") }) { Text("Remove photo", color = Color(0xFFF16C85)) }
                 }
                 if (imageUri != null) {
-                TextButton(onClick = { onSuggest(imageUri!!) { s -> category = s.category; subcategory = s.subcategory; color = s.color; pattern = s.pattern; description = s.description } }, enabled = !suggesting) {
+                TextButton(onClick = { onSuggest(imageUri!!) { s -> name = s.name; collection = s.collection; category = s.category; subcategory = s.subcategory; color = s.color; pattern = s.pattern; brand = s.brand; season = s.season; occasion = s.occasion; description = s.description } }, enabled = !suggesting) {
                         if (suggesting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp) else Icon(Icons.Default.Tune, null)
-                        Text(if (suggesting) "Analyzing…" else "Suggest details with AI")
+                        Text(if (suggesting) "AI is analyzing your clothing..." else "Analyze with AI")
                     }
                 }
+                if (!recognitionStatus.isNullOrBlank()) Text(recognitionStatus, color = Color(0xFF8DE1B2), fontSize = 11.sp)
                 WardrobeField("Name *", name) { name = it }
-                ChoiceMenu("Category: $category", WardrobeTaxonomy.categories.keys.toList(), category) { category = it; subcategory = "" }
-                ChoiceMenu("Type: ${subcategory.ifBlank { "Select" }}", WardrobeTaxonomy.categories[category].orEmpty(), subcategory) { subcategory = it }
+                Text("Clothing Collection", color = TextSecondary, fontWeight = FontWeight.Medium, fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Men", "Women", "Unisex").forEach { option ->
+                        FilterChip(option, collection == option) {
+                            collection = option
+                            category = WardrobeTaxonomy.categoriesFor(option).keys.first()
+                            subcategory = ""
+                        }
+                    }
+                }
+                val collectionCategories = WardrobeTaxonomy.categoriesFor(collection)
+                ChoiceMenu("Category: $category", collectionCategories.keys.toList(), category) { category = it; subcategory = "" }
+                ChoiceMenu("Type: ${subcategory.ifBlank { "Select" }}", collectionCategories[category].orEmpty(), subcategory) { subcategory = it }
                 WardrobeField("Color *", color) { color = it }
                 WardrobeField("Pattern", pattern) { pattern = it }
                 WardrobeField("Brand (optional)", brand) { brand = it }
@@ -480,7 +577,7 @@ private fun WardrobeItemDialog(
                     imageUri = imageUri, imageRes = if (photoPath == "__REMOVE__") null else if (imageUri == null) item?.imageRes else null,
                     imageUrl = if (photoPath == "__REMOVE__") null else item?.imageUrl,
                     imageStoragePath = if (photoPath == "__REMOVE__") null else item?.imageStoragePath,
-                    remoteId = item?.remoteId, createdAt = item?.createdAt ?: System.currentTimeMillis()
+                    remoteId = item?.remoteId, createdAt = item?.createdAt ?: System.currentTimeMillis(), collection = collection
                 ))
             }) { Text(if (saving) "Saving…" else "Save clothing", color = CoutureAmber) }
         },
@@ -566,13 +663,15 @@ private fun ChoiceMenu(label: String, choices: List<String>, selected: String, o
 }
 
 data class CatalogAsset(
+    val assetName: String = "",
+    val name: String = "",
+    val category: String = "",
     val subcategory: String = "",
     val color: String = "",
     val occasion: String = "Everyday",
     val season: String = "All-Season",
-    val imageRes: Int? = null,
     val pattern: String = "Solid",
-    val assetName: String = ""
+    val imageRes: Int? = null
 )
 
 @Composable
@@ -581,19 +680,50 @@ fun BuiltInCatalogDialog(
     onDismiss: () -> Unit,
     onAdd: (CatalogAsset, String, String, Boolean) -> Unit
 ) {
+    var favorite by remember { mutableStateOf(false) }
+
+    val sampleAssets = remember {
+        listOf(
+            CatalogAsset("oversized_tee", "Oversized Heavyweight Tee", "Tops", "T-shirts", "Matte Noir", "Everyday", "All Season", "Solid", com.example.presentation.common.WearWiseDrawables.ItemStreetTee),
+            CatalogAsset("cargo_trousers", "Wide-Leg Cargo Trousers", "Bottoms", "Trousers", "Olive Drab", "Everyday", "All Season", "Solid", com.example.presentation.common.WearWiseDrawables.ItemCargoPants),
+            CatalogAsset("tech_bomber", "Technical Bomber Jacket", "Outerwear", "Jackets", "Matte Charcoal", "Work", "Autumn", "Solid", com.example.presentation.common.WearWiseDrawables.ItemTechBomber),
+            CatalogAsset("court_sneakers", "Leather Court Low-Tops", "Shoes", "Sneakers", "Triple White", "Everyday", "All Season", "Solid", com.example.presentation.common.WearWiseDrawables.ItemCourtSneakers)
+        )
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add from Catalog") },
-        text = { Text("Choose preset wardrobe catalog items.") },
-        confirmButton = {
-            TextButton(onClick = {
-                onAdd(CatalogAsset(subcategory = "Shirt", color = "White", assetName = "catalog_shirt"), "Classic White Shirt", "Tops", false)
-                onDismiss()
-            }) { Text("Add Item") }
+        title = { Text("Built-In Garment Catalog", color = TextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Text("Select a garment style to add to your closet:", color = TextSecondary, fontSize = 13.sp)
+                Spacer(modifier = Modifier.height(12.dp))
+                sampleAssets.forEach { asset ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(CardElevated)
+                            .clickable {
+                                onAdd(asset, asset.name, asset.category, favorite)
+                                onDismiss()
+                            }
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(asset.name, color = TextPrimary, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        Text(asset.category, color = CoutureAmber, fontSize = 12.sp)
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+            }
         },
+        confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextMuted)
+            }
+        },
+        containerColor = DarkNavyBg
     )
 }
-

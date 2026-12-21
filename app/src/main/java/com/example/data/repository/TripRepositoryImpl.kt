@@ -179,7 +179,16 @@ class TripRepositoryImpl(
                 val response = GeminiClient.apiService.generateTextContent(apiKey, request)
                 val reply = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text?.trim().orEmpty()
 
-                val parsed = parseAiTripResponse(reply, availableWardrobe, durationDays, departureDate, destination, occasion, effectiveWeather, transportMode)
+                val parsed = parseAiTripResponse(
+                    reply,
+                    availableWardrobe,
+                    durationDays,
+                    departureDate,
+                    destination,
+                    occasion,
+                    effectiveWeather,
+                    transportMode
+                )
                 packingList = parsed.first
                 itinerary = parsed.second
             } catch (e: Exception) {
@@ -480,14 +489,12 @@ class TripRepositoryImpl(
                     itemName = matchedItem.name,
                     clothingItemId = matchedItem.id
                 )
-            } else if (categoryRaw?.trim()?.equals("Essentials", ignoreCase = true) == true) {
+            } else {
                 TripPackingItem(
-                    category = "Essentials",
+                    category = normalizeCategory(categoryRaw ?: "Essentials"),
                     itemName = name,
                     clothingItemId = null
                 )
-            } else {
-                null
             }
         }.distinctBy { item ->
             item.clothingItemId?.toString() ?: item.itemName.trim().lowercase()
@@ -520,13 +527,15 @@ class TripRepositoryImpl(
                 ?: return@mapNotNull null
             val date = runCatching {
                 LocalDate.parse(departureDate.trim()).plusDays((day - 1).toLong()).toString()
-            }.getOrDefault("Day $day")
+            }.getOrNull() ?: return@mapNotNull null
             val title = values["outfitTitle"]?.toString()?.ifBlank { "Day $day in $destination" } ?: "Day $day in $destination"
             val rationale = values["rationale"]?.toString()?.ifBlank { "Curated travel combination." } ?: "Curated travel combination."
 
             val itemNames = (values["clothingItemNames"] as? List<*>).orEmpty().mapNotNull { rawName ->
                 val str = rawName?.toString()?.trim().orEmpty()
-                if (str.isBlank()) null else allowedByName[str.lowercase()]?.name
+                if (str.isBlank()) null else {
+                    allowedByName[str.lowercase()]?.name ?: str
+                }
             }
 
             TripDayOutfit(
@@ -561,7 +570,6 @@ class TripRepositoryImpl(
         val end = candidate.lastIndexOf('}')
         return candidate.takeIf { start >= 0 && end > start }?.substring(start, end + 1)
     }
-
     private fun normalizeCategory(category: String?): String {
         val s = category?.trim()?.lowercase().orEmpty()
         return when {

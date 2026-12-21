@@ -3,6 +3,7 @@ package com.example.presentation.shopping
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -40,7 +45,11 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -55,9 +64,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +76,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.model.ShoppingChatMessage
+import com.example.domain.model.ShoppingItem
+import com.example.presentation.common.WearWiseCard
+import com.example.presentation.common.WearWiseTopBar
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardElevated
 import com.example.ui.theme.ChipActiveBg
@@ -143,7 +157,7 @@ fun ShoppingScreen(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "AI FASHION ASSISTANT",
+                        text = "WEARWISE AI FASHION ASSISTANT",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 1.5.sp,
@@ -167,41 +181,29 @@ fun ShoppingScreen(
             }
 
             Row {
+                if (viewModel != null) {
+                    IconButton(
+                        onClick = viewModel::clearChat,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Clear Chat",
+                            tint = TextMuted,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
                 IconButton(
-                    onClick = { viewModel?.clearChat() },
+                    onClick = if (showCloseButton) onNavigateBack else onNavigateToProfile,
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Clear Chat",
+                        imageVector = if (showCloseButton) Icons.Default.Close else Icons.Default.Person,
+                        contentDescription = if (showCloseButton) "Close assistant" else "Profile",
                         tint = TextMuted,
                         modifier = Modifier.size(20.dp)
                     )
-                }
-                if (showCloseButton) {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close assistant",
-                            tint = TextMuted,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                } else {
-                    IconButton(
-                        onClick = onNavigateToProfile,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = "Profile",
-                            tint = TextMuted,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
                 }
             }
         }
@@ -244,7 +246,7 @@ fun ShoppingScreen(
                             if (selected) ChipActiveBorder else ChipInactiveBorder,
                             RoundedCornerShape(16.dp)
                         )
-                        .clickable { viewModel?.selectOccasion(item) }
+                        .clickable(enabled = viewModel != null) { viewModel?.selectOccasion(item) }
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
@@ -269,6 +271,16 @@ fun ShoppingScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 12.dp)
         ) {
+            uiState.syncMessage?.let { message ->
+                item {
+                    Text(
+                        text = message,
+                        color = CoutureAmber,
+                        fontSize = 12.sp,
+                        modifier = Modifier.fillMaxWidth().testTag("shopping_sync_status")
+                    )
+                }
+            }
             items(uiState.messages) { message ->
                 if (message.isUser) {
                     UserMessageBubble(message = message)
@@ -278,7 +290,7 @@ fun ShoppingScreen(
             }
 
             // Quick Prompt Suggestions (shown when chat is new)
-            if (uiState.messages.size <= 2 && !uiState.isLoading) {
+            if (viewModel != null && uiState.messages.size <= 2 && !uiState.isLoading) {
                 item {
                     QuickPromptsSection(onSelectPrompt = { prompt ->
                         viewModel?.selectQuickPrompt(prompt)
@@ -307,17 +319,19 @@ fun ShoppingScreen(
         }
 
         // Bottom Chat Input Bar
-        SurfaceInputBar(
-            inputText = inputText,
-            onInputTextChange = { inputText = it },
-            isLoading = uiState.isLoading,
-            onSend = {
-                if (inputText.isNotBlank() && !uiState.isLoading) {
-                    viewModel?.sendMessage(inputText)
-                    inputText = ""
+        if (viewModel != null) {
+            SurfaceInputBar(
+                inputText = inputText,
+                onInputTextChange = { inputText = it },
+                isLoading = uiState.isLoading,
+                onSend = {
+                    if (inputText.isNotBlank() && !uiState.isLoading) {
+                        viewModel.sendMessage(inputText)
+                        inputText = ""
+                    }
                 }
-            }
-        )
+            )
+        }
     }
 }
 
@@ -434,7 +448,7 @@ private fun LoadingBubble() {
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "WearWise AI is analyzing your wardrobe...",
+                    text = "WearWise AI is preparing a wardrobe response...",
                     color = TextSecondary,
                     fontSize = 13.sp
                 )
@@ -442,6 +456,688 @@ private fun LoadingBubble() {
         }
     }
 }
+
+@Composable
+fun ShoppingWishlistScreen(
+    viewModel: ShoppingViewModel,
+    onNavigateToProfile: () -> Unit,
+    onOpenAssistant: () -> Unit = {}
+) {
+    val items by viewModel.shoppingItems.collectAsState()
+    val purchaseHistory by viewModel.purchaseHistory.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("All") }
+    var favoritesOnly by remember { mutableStateOf(false) }
+    var statusFilter by remember { mutableStateOf("All") }
+    var sortOrder by remember { mutableStateOf("Newest") }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var editingItem by remember { mutableStateOf<ShoppingItem?>(null) }
+    var purchasingItem by remember { mutableStateOf<ShoppingItem?>(null) }
+    var showingEditor by remember { mutableStateOf(false) }
+    var showingBudgetEditor by remember { mutableStateOf(false) }
+    var showingPurchaseHistory by remember { mutableStateOf(false) }
+
+    val visibleItems = filterShoppingItems(
+        items = items,
+        query = query,
+        category = category,
+        statusFilter = statusFilter,
+        favoritesOnly = favoritesOnly,
+        sortOrder = sortOrder
+    )
+    val purchasedItems = purchaseHistory
+    val expenseSummary = summarizePurchases(purchasedItems)
+    val spent = purchasedItems.filter { it.currency.equals(uiState.currency, true) }
+        .sumOf { (it.actualPrice ?: it.estimatedPrice).coerceAtLeast(0.0) * it.quantity.coerceAtLeast(1) }
+    val categoryTotals = purchasedItems.filter { it.currency.equals(uiState.currency, true) }
+        .groupBy { it.category.ifBlank { "Other" } }
+        .mapValues { (_, rows) ->
+            rows.sumOf { (it.actualPrice ?: it.estimatedPrice).coerceAtLeast(0.0) * it.quantity.coerceAtLeast(1) }
+        }.toSortedMap()
+    val otherCurrencyTotals = purchasedItems.filterNot { it.currency.equals(uiState.currency, true) }
+        .groupBy { it.currency }
+        .mapValues { (_, rows) ->
+            rows.sumOf { (it.actualPrice ?: it.estimatedPrice).coerceAtLeast(0.0) * it.quantity.coerceAtLeast(1) }
+        }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkNavyBg)
+    ) {
+        WearWiseTopBar(
+            title = "WEARWISE",
+            subtitle = "STYLE · SHOP",
+            onAvatarClick = onNavigateToProfile
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(bottom = 28.dp)
+        ) {
+            item {
+                ShoppingHero(onOpenAssistant = onOpenAssistant)
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Discover Your Style", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Text("Your wardrobe-aware shopping space", fontSize = 13.sp, color = TextSecondary)
+                    }
+                    IconButton(onClick = { editingItem = null; showingEditor = true }) {
+                        Icon(Icons.Default.ShoppingBag, contentDescription = "Add shopping item", tint = RoyalElectricViolet)
+                    }
+                }
+            }
+            item {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search your saved items") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    modifier = Modifier.fillMaxWidth().testTag("shopping_search"),
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp)
+                )
+            }
+            item {
+                ShoppingBudgetCard(
+                    currency = uiState.currency,
+                    budget = uiState.budget,
+                    spent = spent,
+                    purchaseCount = expenseSummary.purchasedItemCount,
+                    categoryTotals = categoryTotals,
+                    otherCurrencyTotals = otherCurrencyTotals,
+                    purchases = purchasedItems,
+                    historyExpanded = showingPurchaseHistory,
+                    isSaving = uiState.isSavingBudget,
+                    onConfigureBudget = { showingBudgetEditor = true },
+                    onToggleHistory = { showingPurchaseHistory = !showingPurchaseHistory }
+                )
+            }
+            uiState.syncMessage?.let { message ->
+                item { Text(message, color = CoutureAmber, fontSize = 12.sp, modifier = Modifier.testTag("shopping_sync_status")) }
+            }
+            item {
+                WearWiseCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Recommended for You", fontWeight = FontWeight.Bold, color = TextPrimary)
+                                Text("Wardrobe gap discovery · personalized ideas, not store products.", color = TextSecondary, fontSize = 12.sp)
+                            }
+                            TextButton(onClick = viewModel::refreshRecommendations) { Text("Refresh") }
+                        }
+                        val analysis = uiState.analysis
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            listOf("Everyday", "Work", "Formal", "Party", "Travel", "Sport").forEach { occasion ->
+                                FilterChip(
+                                    selected = uiState.selectedOccasion == occasion,
+                                    onClick = { viewModel.selectOccasion(occasion) },
+                                    label = { Text(occasion) }
+                                )
+                            }
+                        }
+                        uiState.weatherDescription?.let {
+                            Text("Weather context · $it", color = CoutureAmber, fontSize = 11.sp)
+                        }
+                        Text(analysis?.summary ?: "Analyzing your saved wardrobe…", color = TextSecondary, fontSize = 12.sp)
+                        analysis?.recommendations.orEmpty().forEach { recommendation ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(recommendation.name, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                                    Text(recommendation.why, color = TextSecondary, fontSize = 11.sp)
+                                    if (recommendation.budgetTarget > 0) {
+                                        Text("Budget allocation: ${money(uiState.currency, recommendation.budgetTarget)} · not a product price", color = TextMuted, fontSize = 10.sp)
+                                    }
+                                }
+                                TextButton(onClick = {
+                                    viewModel.addItem(
+                                        ShoppingItem(
+                                            name = recommendation.name,
+                                            category = recommendation.category,
+                                            reason = recommendation.why,
+                                            priority = recommendation.priority,
+                                            estimatedPrice = 0.0,
+                                            currency = uiState.currency
+                                        )
+                                    )
+                                }) { Text("Add to wishlist") }
+                            }
+                        }
+                        if (analysis?.recommendations.isNullOrEmpty()) {
+                            Text("No category gaps to show yet; add wardrobe items or select Refresh.", color = TextSecondary, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Categories", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val categoryOptions = listOf("All", "Clothing", "Shoes", "Accessories", "Bags", "Watches", "Jewelry", "Other") +
+                            items.map { it.category }.filter { it.isNotBlank() }
+                                .distinct().filterNot { existing -> listOf("All", "Clothing", "Shoes", "Accessories", "Bags", "Watches", "Jewelry", "Other").any { it.equals(existing, true) } }
+                        categoryOptions.distinctBy { it.lowercase() }.forEach { option ->
+                            FilterChip(
+                                selected = category.equals(option, true),
+                                onClick = { category = option },
+                                label = { Text(option) }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf("All", "Wishlist", "Purchased").forEach { option ->
+                            FilterChip(
+                                selected = statusFilter == option,
+                                onClick = { statusFilter = option },
+                                label = { Text(option) }
+                            )
+                        }
+                        FilterChip(
+                            selected = favoritesOnly,
+                            onClick = { favoritesOnly = !favoritesOnly },
+                            label = { Text(if (favoritesOnly) "♥ Favorites" else "♡ Favorites") }
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Box {
+                            TextButton(onClick = { sortMenuExpanded = true }) { Text("Sort: $sortOrder") }
+                            DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
+                                listOf("Newest", "Oldest", "Name", "Price: low to high", "Price: high to low").forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option) },
+                                        onClick = { sortOrder = option; sortMenuExpanded = false }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (items.isEmpty()) {
+                item {
+                    WearWiseCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Start your wishlist", color = TextPrimary, fontWeight = FontWeight.Bold)
+                            Text("Save custom ideas or add wardrobe-gap suggestions. A live product catalog is not connected.", color = TextSecondary, fontSize = 13.sp)
+                            OutlinedButton(onClick = { editingItem = null; showingEditor = true }) { Text("Add custom item") }
+                        }
+                    }
+                }
+            } else if (visibleItems.isEmpty()) {
+                item { Text("No saved items match your search and filters.", color = TextSecondary, modifier = Modifier.padding(vertical = 18.dp)) }
+            } else {
+                item {
+                    Text(
+                        "Your saved list · ${visibleItems.size}",
+                        color = TextPrimary,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                items(visibleItems.chunked(2), key = { row -> row.joinToString("-") { it.id.toString() } }) { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        row.forEach { item ->
+                            ShoppingProductCard(
+                                item = item,
+                                modifier = Modifier.weight(1f),
+                                onEdit = { editingItem = item; showingEditor = true },
+                                onFavorite = { viewModel.setFavorite(item.id, !item.favorite) },
+                                onPurchase = {
+                                    if (item.status.equals("PURCHASED", true)) viewModel.markNeeded(item)
+                                    else purchasingItem = item
+                                },
+                                onDelete = { viewModel.deleteItem(item.id) },
+                                onQuantityChange = { newQuantity -> viewModel.updateItem(item.copy(quantity = newQuantity.coerceAtLeast(1))) }
+                            )
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+
+    if (showingEditor) {
+        ShoppingItemEditor(
+            initial = editingItem,
+            defaultCurrency = uiState.currency,
+            onDismiss = { showingEditor = false },
+            onSave = { item ->
+                if (editingItem == null) viewModel.addItem(item)
+                else viewModel.updateItem(item)
+                showingEditor = false
+            }
+        )
+    }
+    if (showingBudgetEditor) {
+        ShoppingBudgetEditor(
+            currentAmount = uiState.budget,
+            currency = uiState.currency,
+            onDismiss = { showingBudgetEditor = false },
+            onSave = { amount, currency ->
+                viewModel.saveBudget(amount, currency)
+                showingBudgetEditor = false
+            }
+        )
+    }
+    purchasingItem?.let { item ->
+        PurchasePriceEditor(
+            item = item,
+            onDismiss = { purchasingItem = null },
+            onSave = { actualPrice ->
+                viewModel.markPurchased(item, actualPrice)
+                purchasingItem = null
+            }
+        )
+    }
+}
+
+data class ShoppingExpenseSummary(
+    val totalSpent: Double = 0.0,
+    val purchasedItemCount: Int = 0,
+    val categoryBreakdown: Map<String, Double> = emptyMap()
+)
+
+fun summarizePurchases(purchasedItems: List<ShoppingItem>): ShoppingExpenseSummary {
+    val totalSpent = purchasedItems.sumOf { item ->
+        (item.actualPrice ?: item.estimatedPrice).coerceAtLeast(0.0) * item.quantity.coerceAtLeast(1)
+    }
+    val count = purchasedItems.sumOf { item -> item.quantity.coerceAtLeast(1) }
+    val categoryBreakdown = purchasedItems
+        .groupBy { it.category.ifBlank { "Other" } }
+        .mapValues { (_, items) ->
+            items.sumOf { item ->
+                (item.actualPrice ?: item.estimatedPrice).coerceAtLeast(0.0) * item.quantity.coerceAtLeast(1)
+            }
+        }
+    return ShoppingExpenseSummary(
+        totalSpent = totalSpent,
+        purchasedItemCount = count,
+        categoryBreakdown = categoryBreakdown
+    )
+}
+
+internal fun filterShoppingItems(
+    items: List<ShoppingItem>,
+    query: String,
+    category: String,
+    statusFilter: String,
+    favoritesOnly: Boolean,
+    sortOrder: String
+): List<ShoppingItem> = items
+        .filter { !favoritesOnly || it.favorite }
+        .filter { matchesShoppingCategory(category, it.category) }
+        .filter {
+            when (statusFilter) {
+                "Wishlist" -> !it.status.equals("PURCHASED", true)
+                "Purchased" -> it.status.equals("PURCHASED", true)
+                else -> true
+            }
+        }
+        .filter {
+            query.isBlank() || it.name.contains(query, true) ||
+                it.category.contains(query, true) || it.reason.contains(query, true)
+        }
+        .let { list ->
+            when (sortOrder) {
+                "Name" -> list.sortedBy { it.name.lowercase() }
+                "Oldest" -> list.sortedBy { it.createdAt }
+                "Price: low to high" -> list.sortedBy { it.estimatedPrice }
+                "Price: high to low" -> list.sortedByDescending { it.estimatedPrice }
+                else -> list.sortedByDescending { it.createdAt }
+            }
+        }
+private fun matchesShoppingCategory(filter: String, category: String): Boolean {
+    if (filter.equals("All", true)) return true
+    val value = category.lowercase()
+    return when (filter.lowercase()) {
+        "clothing" -> listOf("top", "bottom", "cloth", "dress", "shirt", "outerwear", "knit").any(value::contains)
+        "shoes" -> listOf("shoe", "boot", "sneaker", "sandal", "footwear").any(value::contains)
+        "accessories" -> listOf("accessor", "bag", "watch", "jewel", "belt", "hat").any(value::contains)
+        "bags" -> value.contains("bag")
+        "watches" -> value.contains("watch")
+        "jewelry" -> value.contains("jewel")
+        "other" -> listOf("top", "bottom", "cloth", "dress", "shirt", "outerwear", "knit", "shoe", "boot", "sneaker", "sandal", "footwear", "accessor", "bag", "watch", "jewel", "belt", "hat")
+            .none(value::contains)
+        else -> category.equals(filter, true)
+    }
+}
+
+@Composable
+private fun ShoppingHero(onOpenAssistant: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF3B236E), Color(0xFF191B34), CardElevated)))
+            .border(1.dp, RoyalElectricViolet.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+            .padding(20.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CoutureAmber, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("YOUR PERSONAL STYLE EDIT", color = CoutureAmber, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+            }
+            Text("Find Your\nPerfect Style", color = TextPrimary, fontSize = 27.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Thoughtful wardrobe-gap ideas, grounded in what you already own.",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp
+            )
+            Button(
+                onClick = onOpenAssistant,
+                shape = RoundedCornerShape(13.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = RoyalElectricViolet)
+            ) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(7.dp))
+                Text("Ask your style assistant")
+            }
+            Text("Saved ideas only · no live store catalog connected", color = TextMuted, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun ShoppingBudgetCard(
+    currency: String,
+    budget: Double,
+    spent: Double,
+    purchaseCount: Int,
+    categoryTotals: Map<String, Double>,
+    otherCurrencyTotals: Map<String, Double>,
+    purchases: List<ShoppingItem>,
+    historyExpanded: Boolean,
+    isSaving: Boolean,
+    onConfigureBudget: () -> Unit,
+    onToggleHistory: () -> Unit
+) {
+    WearWiseCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    Text("Shopping budget", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(if (budget > 0) "Your configured limit" else "Set a limit to track progress", color = TextSecondary, fontSize = 12.sp)
+                }
+                TextButton(onClick = onConfigureBudget, enabled = !isSaving) {
+                    Text(if (isSaving) "Saving…" else if (budget > 0) "Edit" else "Set budget")
+                }
+            }
+            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                BudgetMetric("BUDGET", if (budget > 0) money(currency, budget) else "Not set")
+                BudgetMetric("SPENT", money(currency, spent))
+                BudgetMetric("REMAINING", if (budget > 0) money(currency, (budget - spent).coerceAtLeast(0.0)) else "—")
+            }
+            Box(
+                modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(CardBorder)
+            ) {
+                if (budget > 0) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth((spent / budget).coerceIn(0.0, 1.0).toFloat())
+                            .height(7.dp).clip(CircleShape)
+                            .background(if (spent > budget) CoutureRose else RoyalElectricViolet)
+                    )
+                }
+            }
+            if (budget > 0 && spent > budget) {
+                Text("You are over budget by ${money(currency, spent - budget)}.", color = CoutureRose, fontSize = 11.sp)
+            }
+            categoryTotals.forEach { (name, total) ->
+                Text("$name  ·  ${money(currency, total)}", color = TextSecondary, fontSize = 11.sp)
+            }
+            if (otherCurrencyTotals.isNotEmpty()) {
+                Text(
+                    "Other currencies: " + otherCurrencyTotals.entries.joinToString(" · ") { (code, total) -> money(code, total) },
+                    color = TextMuted,
+                    fontSize = 10.sp
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text("Purchase history · $purchaseCount", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                TextButton(onClick = onToggleHistory, enabled = purchaseCount > 0) {
+                    Text(if (historyExpanded) "Hide" else "View")
+                }
+            }
+            if (historyExpanded && purchases.isNotEmpty()) {
+                purchases.forEach { purchase ->
+                    val date = purchase.purchasedAt?.let {
+                        java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault()).format(java.util.Date(it))
+                    } ?: "Date not recorded"
+                    Text(
+                        "${purchase.name} · qty ${purchase.quantity} · $date · ${money(purchase.currency, (purchase.actualPrice ?: purchase.estimatedPrice) * purchase.quantity)}",
+                        color = TextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+            } else if (purchaseCount == 0) {
+                Text("Record a purchase from your wishlist to start tracking actual spending.", color = TextMuted, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BudgetMetric(label: String, value: String) {
+    Column(modifier = Modifier.padding(end = 4.dp)) {
+        Text(label, color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+        Text(value, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun ShoppingProductCard(
+    item: ShoppingItem,
+    modifier: Modifier = Modifier,
+    onEdit: () -> Unit,
+    onFavorite: () -> Unit,
+    onPurchase: () -> Unit,
+    onDelete: () -> Unit,
+    onQuantityChange: (Int) -> Unit
+) {
+    WearWiseCard(modifier = modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Box(
+                modifier = Modifier.fillMaxWidth().aspectRatio(0.95f)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(Brush.linearGradient(listOf(RoyalElectricViolet.copy(alpha = 0.28f), CardElevated, CardBorder))),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Checkroom,
+                    contentDescription = if (item.reason.startsWith("Your closet", true)) "Wardrobe gap illustration" else "Saved custom idea illustration",
+                    tint = RoyalElectricViolet.copy(alpha = 0.8f),
+                    modifier = Modifier.size(46.dp)
+                )
+                Text(
+                    if (item.reason.startsWith("Your closet", true)) "WARDROBE GAP" else "SAVED IDEA",
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
+                        .clip(RoundedCornerShape(8.dp)).background(DarkNavyBg.copy(alpha = 0.88f))
+                        .padding(horizontal = 7.dp, vertical = 4.dp),
+                    color = TextSecondary,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.5.sp
+                )
+                IconButton(onClick = onFavorite, modifier = Modifier.align(Alignment.TopEnd)) {
+                    Icon(
+                        imageVector = if (item.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = if (item.favorite) "Remove from favorites" else "Add to favorites",
+                        tint = if (item.favorite) CoutureRose else TextPrimary
+                    )
+                }
+            }
+            Text(item.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2)
+            Text(item.category, color = TextSecondary, fontSize = 11.sp, maxLines = 1)
+            Text(
+                if (item.status.equals("PURCHASED", true)) money(item.currency, item.actualPrice ?: item.estimatedPrice)
+                else if (item.estimatedPrice > 0) money(item.currency, item.estimatedPrice) else "No price set",
+                color = TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { onQuantityChange(item.quantity - 1) }, enabled = item.quantity > 1, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("−") }
+                    Text("${item.quantity}", color = TextPrimary, fontSize = 12.sp)
+                    TextButton(onClick = { onQuantityChange(item.quantity + 1) }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("+") }
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.Delete, contentDescription = "Remove saved item", tint = TextMuted, modifier = Modifier.size(17.dp))
+                }
+            }
+            TextButton(onClick = onEdit, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 2.dp)) {
+                Text("View details", fontSize = 11.sp)
+            }
+            OutlinedButton(onClick = onPurchase, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 3.dp)) {
+                Text(if (item.status.equals("PURCHASED", true)) "Undo purchase" else "Record purchase", fontSize = 10.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PurchasePriceEditor(
+    item: ShoppingItem,
+    onDismiss: () -> Unit,
+    onSave: (Double) -> Unit
+) {
+    var actualPrice by remember(item.id) { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Record purchase") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Enter the actual unit price paid for ${item.name}. The estimate is ${money(item.currency, item.estimatedPrice)}.", color = TextSecondary)
+                OutlinedTextField(
+                    actualPrice,
+                    { actualPrice = it },
+                    label = { Text("Actual unit price") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true
+                )
+                Text("Only the value you enter is counted as actual spending.", color = TextMuted, fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = actualPrice.toDoubleOrNull()?.let { it >= 0.0 } == true,
+                onClick = { actualPrice.toDoubleOrNull()?.let(onSave) }
+            ) { Text("Save purchase") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun ShoppingItemEditor(
+    initial: ShoppingItem?,
+    defaultCurrency: String,
+    onDismiss: () -> Unit,
+    onSave: (ShoppingItem) -> Unit
+) {
+    var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
+    var category by remember(initial) { mutableStateOf(initial?.category ?: "Clothing") }
+    var estimate by remember(initial) { mutableStateOf(initial?.estimatedPrice?.takeIf { it > 0 }?.toString().orEmpty()) }
+    var actual by remember(initial) { mutableStateOf(initial?.actualPrice?.toString().orEmpty()) }
+    var quantity by remember(initial) { mutableStateOf((initial?.quantity ?: 1).toString()) }
+    var reason by remember(initial) { mutableStateOf(initial?.reason.orEmpty()) }
+    var priority by remember(initial) { mutableStateOf(initial?.priority ?: "MEDIUM") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "Add custom list item" else "Item details") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Item name") }, singleLine = true)
+                OutlinedTextField(category, { category = it }, label = { Text("Category") }, singleLine = true)
+                OutlinedTextField(estimate, { estimate = it }, label = { Text("Estimated unit price") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                if (initial?.status.equals("PURCHASED", true)) {
+                    OutlinedTextField(actual, { actual = it }, label = { Text("Actual unit price") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                }
+                OutlinedTextField(quantity, { quantity = it }, label = { Text("Quantity") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                OutlinedTextField(priority, { priority = it }, label = { Text("Priority") }, singleLine = true)
+                OutlinedTextField(reason, { reason = it }, label = { Text("Why it's on your list") }, minLines = 2)
+                Text("Custom entry only. No store lookup or purchase link is generated.", color = TextSecondary, fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank() && category.isNotBlank(),
+                onClick = {
+                    val estimateValue = estimate.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                    onSave(
+                        (initial ?: ShoppingItem(name = name.trim(), category = category.trim())).copy(
+                            name = name.trim(),
+                            category = category.trim(),
+                            estimatedPrice = estimateValue,
+                            actualPrice = actual.toDoubleOrNull()?.coerceAtLeast(0.0) ?: initial?.actualPrice,
+                            quantity = quantity.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+                            reason = reason.trim(),
+                            priority = priority.trim().ifBlank { "MEDIUM" },
+                            currency = initial?.currency ?: defaultCurrency
+                        )
+                    )
+                }
+            ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun ShoppingBudgetEditor(
+    currentAmount: Double,
+    currency: String,
+    onDismiss: () -> Unit,
+    onSave: (Double, String) -> Unit
+) {
+    var amount by remember(currentAmount) { mutableStateOf(if (currentAmount > 0) currentAmount.toString() else "") }
+    var currencyText by remember(currency) { mutableStateOf(currency) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Configure shopping budget") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(amount, { amount = it }, label = { Text("Budget amount") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                OutlinedTextField(currencyText, { currencyText = it.uppercase().take(3) }, label = { Text("Currency code") }, singleLine = true)
+                Text("Budget is separate from actual purchased-item totals.", color = TextSecondary, fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = amount.toDoubleOrNull() != null && currencyText.length == 3,
+                onClick = { onSave(amount.toDoubleOrNull()!!.coerceAtLeast(0.0), currencyText); }
+            ) { Text("Save budget") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+private fun money(currency: String, amount: Double): String =
+    "$currency ${"%.2f".format(java.util.Locale.US, amount)}"
 
 @Composable
 private fun QuickPromptsSection(onSelectPrompt: (String) -> Unit) {

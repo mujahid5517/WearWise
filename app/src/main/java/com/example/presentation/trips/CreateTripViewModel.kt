@@ -43,7 +43,7 @@ data class CreateTripUiState(
         get() = runCatching {
             val start = LocalDate.parse(departureDate.trim())
             val end = LocalDate.parse(returnDate.trim())
-            (ChronoUnit.DAYS.between(start, end) + 1).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+            (ChronoUnit.DAYS.between(start, end).toInt() + 1).coerceIn(1, 30)
         }.getOrDefault(1)
 }
 

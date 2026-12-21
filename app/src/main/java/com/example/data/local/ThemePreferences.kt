@@ -1,7 +1,6 @@
 package com.example.data.local
 
 import android.content.Context
-import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -11,7 +10,7 @@ enum class AppThemeMode(val label: String) {
     LIGHT("Light"),
     DARK("Dark");
 
-    fun resolvesToDark(systemIsDark: Boolean): Boolean {
+    fun resolvesToDark(systemIsDark: Boolean = true): Boolean {
         return when (this) {
             SYSTEM -> systemIsDark
             LIGHT -> false
@@ -21,29 +20,32 @@ enum class AppThemeMode(val label: String) {
 }
 
 class ThemePreferences(context: Context) {
-    private val prefs: SharedPreferences = context.getSharedPreferences("wearwise_theme_prefs", Context.MODE_PRIVATE)
-
+    private val prefs = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     private val _themeMode = MutableStateFlow(loadThemeMode())
     val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
 
     private fun loadThemeMode(): AppThemeMode {
-        val name = prefs.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.name)
-        return try {
-            AppThemeMode.valueOf(name ?: AppThemeMode.SYSTEM.name)
-        } catch (_: Exception) {
-            AppThemeMode.SYSTEM
+        val storedMode = when {
+            prefs.contains(MAIN_THEME_MODE_KEY) -> prefs.getString(MAIN_THEME_MODE_KEY, null)
+            prefs.contains(FEATURE_THEME_MODE_KEY) -> prefs.getString(FEATURE_THEME_MODE_KEY, null)
+            else -> null
         }
+        return runCatching {
+            AppThemeMode.valueOf(storedMode ?: AppThemeMode.DARK.name)
+        }.getOrDefault(AppThemeMode.DARK)
     }
 
     fun setThemeMode(mode: AppThemeMode) {
-        with(prefs.edit()) {
-            putString(KEY_THEME_MODE, mode.name)
-            apply()
-        }
+        prefs.edit()
+            .putString(MAIN_THEME_MODE_KEY, mode.name)
+            .putString(FEATURE_THEME_MODE_KEY, mode.name)
+            .apply()
         _themeMode.value = mode
     }
 
     companion object {
-        private const val KEY_THEME_MODE = "key_theme_mode"
+        private const val PREFERENCES_NAME = "wearwise_theme_prefs"
+        private const val MAIN_THEME_MODE_KEY = "theme_mode"
+        private const val FEATURE_THEME_MODE_KEY = "key_theme_mode"
     }
 }

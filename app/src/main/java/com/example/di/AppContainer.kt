@@ -3,16 +3,17 @@ package com.example.di
 import android.content.Context
 import com.example.data.local.ApiKeyManager
 import com.example.data.local.AppDatabase
+import com.example.data.local.AssistantButtonPreferences
 import com.example.data.local.LanguageManager
 import com.example.data.local.ThemePreferences
 import com.example.data.auth.FirebaseAuthenticationRepository
 import com.example.data.repository.DatabaseSeeder
 import com.example.data.repository.UserRepositoryImpl
 import com.example.data.repository.OutfitRepositoryImpl
+import com.example.data.repository.OutfitFeedbackRepositoryImpl
 import com.example.data.media.TryOnFileStore
-import com.example.data.remote.tryon.CompositeVirtualTryOnProvider
-import com.example.data.remote.tryon.FirebaseAiVirtualTryOnProvider
 import com.example.data.remote.tryon.GeminiVirtualTryOnProvider
+import com.example.data.remote.community.SupabaseCommunityPhotoStore
 import com.example.data.remote.tryon.TryOnCloudStore
 import com.example.data.remote.WardrobeCloudStore
 import com.example.data.remote.ShoppingCloudStore
@@ -41,6 +42,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -49,21 +51,26 @@ class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
     val database: AppDatabase = AppDatabase.getInstance(context)
 
-    // Firebase is optional for local use; the app can still launch without google-services.json.
-    val firebaseApp = FirebaseApp.initializeApp(appContext)
-    val auth: FirebaseAuth? = firebaseApp?.let { FirebaseAuth.getInstance(it) }
-    val firestore: FirebaseFirestore? = firebaseApp?.let { FirebaseFirestore.getInstance(it) }
-    val storage: FirebaseStorage? = firebaseApp?.let { FirebaseStorage.getInstance(it) }
+    // Firebase Authentication & Cloud Firestore
+    val firebaseApp = checkNotNull(FirebaseApp.getApps(appContext).firstOrNull()) {
+        "Firebase must be initialized before AppContainer is created. Check app/google-services.json."
+    }
+    val auth: FirebaseAuth = FirebaseAuth.getInstance(firebaseApp)
+    val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(firebaseApp)
+    val storage: FirebaseStorage = FirebaseStorage.getInstance(firebaseApp)
+    val communityPhotoStore = SupabaseCommunityPhotoStore(appContext, auth)
+    val communityRepository = com.example.data.remote.community.CommunityRepository(auth, firestore, communityPhotoStore)
     val authenticationRepository = FirebaseAuthenticationRepository(auth, firestore, storage)
     val authentication: AuthenticationRepository = authenticationRepository
 
     // Language & Localization
     val languageManager = LanguageManager(context)
     val themePreferences = ThemePreferences(context)
+    val assistantButtonPreferences = AssistantButtonPreferences(context)
 
     // Connectivity + Sync infrastructure
     val connectivityMonitor = ConnectivityMonitor(context)
-    val syncManager = SyncManager(database, connectivityMonitor)
+    val syncManager = SyncManager(database)
 
     init {
         CoroutineScope(Dispatchers.IO).launch {
@@ -75,7 +82,7 @@ class AppContainer(context: Context) {
 
     val apiKeyManager = ApiKeyManager(context)
 
-    val userRepository: UserRepository = UserRepositoryImpl(database)
+    val userRepository: UserRepository = UserRepositoryImpl(database, authentication)
     val wardrobeRepository: WardrobeRepository = WardrobeRepositoryImpl(
         database,
         syncManager,
@@ -83,20 +90,20 @@ class AppContainer(context: Context) {
         WardrobeCloudStore(auth, firestore, storage),
         connectivityMonitor.isOnline
     )
-    val outfitRepository: OutfitRepository = OutfitRepositoryImpl(database, syncManager, auth, apiKeyManager)
     val weatherRepository: WeatherRepository = OpenMeteoWeatherRepository(context)
+    val outfitRepository: OutfitRepository = OutfitRepositoryImpl(
+        database, syncManager, auth, FirebaseFunctions.getInstance("africa-south1"), weatherRepository
+    )
+    val outfitFeedbackRepository = OutfitFeedbackRepositoryImpl(database, auth, firestore, connectivityMonitor)
     val shoppingCloudStore = ShoppingCloudStore(auth, firestore)
     val shoppingRepository: ShoppingRepository = ShoppingRepositoryImpl(
         database = database,
-        apiKeyManager = apiKeyManager,
         cloudStore = shoppingCloudStore,
-        connectivity = connectivityMonitor.isOnline
+        connectivity = connectivityMonitor.isOnline,
+        apiKeyManager = apiKeyManager
     )
     val tryOnFileStore = TryOnFileStore(context)
-    val tryOnImageProvider = CompositeVirtualTryOnProvider(
-        FirebaseAiVirtualTryOnProvider(),
-        GeminiVirtualTryOnProvider()
-    )
+    val tryOnImageProvider = GeminiVirtualTryOnProvider()
     val tryOnCloudStore = TryOnCloudStore(auth, firestore)
     val tryOnRepository: TryOnRepository = TryOnRepositoryImpl(
         context,
@@ -107,7 +114,7 @@ class AppContainer(context: Context) {
         tryOnImageProvider,
         tryOnCloudStore
     )
-    val tripRepository: TripRepository = TripRepositoryImpl(database.tripDao(), apiKeyManager)
+    val tripRepository: TripRepository = TripRepositoryImpl(database.tripDao(), apiKeyManager, weatherRepository)
 
     val getDailyRecommendationUseCase = GetDailyRecommendationUseCase(outfitRepository)
     val manageWardrobeUseCase = ManageWardrobeUseCase(wardrobeRepository)

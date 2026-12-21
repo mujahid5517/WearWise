@@ -13,6 +13,7 @@ import com.example.domain.model.ShoppingAnalysis
 import com.example.domain.model.ShoppingChatMessage
 import com.example.domain.model.ShoppingItem
 import com.example.domain.model.ShoppingRecommendation
+import com.example.domain.model.ShoppingBudget
 import com.example.domain.model.Trip
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.Flow
@@ -28,21 +29,43 @@ data class AuthenticatedUser(
     val displayName: String?,
     val email: String?,
     val photoUrl: String?,
-    val emailVerified: Boolean
+    val emailVerified: Boolean,
+    val profile: UserProfile? = null
 )
 
 data class AuthenticationState(
     val isReady: Boolean = false,
-    val user: AuthenticatedUser? = null
+    val user: AuthenticatedUser? = null,
+    val profileSyncStatus: ProfileSyncStatus = if (user == null) {
+        ProfileSyncStatus.NOT_REQUIRED
+    } else {
+        ProfileSyncStatus.SYNCED
+    },
+    val profileSyncError: String? = null
+)
+
+enum class ProfileSyncStatus {
+    NOT_REQUIRED,
+    SYNCING,
+    SYNCED,
+    FAILED
+}
+
+class ProfileSyncException(message: String, cause: Throwable) : Exception(message, cause)
+
+data class ProfileUpdateResult(
+    val pendingEmail: String? = null
 )
 
 interface AuthenticationRepository {
     val state: StateFlow<AuthenticationState>
     suspend fun register(fullName: String, email: String, password: String): AuthenticatedUser
     suspend fun signIn(email: String, password: String): AuthenticatedUser
+    suspend fun syncCurrentUserProfile(): AuthenticatedUser?
+    suspend fun refreshCurrentUser(): AuthenticatedUser?
     suspend fun sendPasswordReset(email: String)
     suspend fun updatePassword(currentPassword: String, newPassword: String)
-    suspend fun updateProfile(profile: UserProfile)
+    suspend fun updateProfile(profile: UserProfile, currentPassword: String? = null): ProfileUpdateResult
     suspend fun updateProfilePhoto(localUri: String): String
     suspend fun deleteAccount(password: String)
     fun signOut()
@@ -78,6 +101,22 @@ interface OutfitRepository {
     fun getWearHistory(): Flow<List<WearHistory>>
 }
 
+data class OutfitFeedback(
+    val feedbackId: Long = 0L, val outfitId: Long, val rating: Int? = null,
+    val reaction: String? = null, val comment: String = "", val outfitTitle: String,
+    val occasion: String, val style: String, val colors: String, val categories: String,
+    val itemNames: String, val createdAt: Long, val updatedAt: Long
+)
+
+interface OutfitFeedbackRepository {
+    fun observeFeedback(): Flow<List<OutfitFeedback>>
+    suspend fun getFeedback(outfit: com.example.domain.model.Outfit): OutfitFeedback?
+    suspend fun saveFeedback(outfit: com.example.domain.model.Outfit, rating: Int?, reaction: String?, comment: String)
+    suspend fun updateFeedback(feedback: OutfitFeedback)
+    suspend fun removeFeedback(outfitId: Long)
+    suspend fun preferenceSummary(): Map<String, List<Pair<String, Int>>>
+}
+
 interface WeatherRepository {
     suspend fun refresh(location: WeatherLocation, force: Boolean = false): WeatherForecast
     suspend fun cachedForecast(): WeatherForecast?
@@ -88,6 +127,8 @@ interface WeatherRepository {
 
 interface TryOnRepository {
     fun getAllTryOnPreviews(): Flow<List<TryOnPreview>>
+    suspend fun getCachedOutfitPreview(outfitKey: Long): String?
+    suspend fun generateOutfitPreview(outfit: Outfit, modelImageRes: Int): String
     suspend fun deleteTryOnPreview(id: Long)
     suspend fun setSavedLook(id: Long, saved: Boolean)
     suspend fun persistPersonPhoto(uri: String): String
@@ -109,7 +150,11 @@ interface TryOnRepository {
 }
 
 interface ShoppingRepository {
+    val syncMessage: StateFlow<String?>
     fun observeShoppingItems(): Flow<List<ShoppingItem>>
+    fun observePurchaseHistory(): Flow<List<ShoppingItem>>
+    fun observeBudget(): Flow<ShoppingBudget>
+    suspend fun updateBudget(budget: ShoppingBudget)
     suspend fun analyzeWardrobe(
         wardrobe: List<ClothingItem>,
         profile: UserProfile?,
@@ -117,7 +162,8 @@ interface ShoppingRepository {
         currency: String,
         occasion: String,
         weather: String?,
-        focusCategory: String?
+        focusCategory: String?,
+        feedback: Map<String, List<Pair<String, Int>>> = emptyMap()
     ): ShoppingAnalysis
     suspend fun chat(
         question: String,
@@ -133,6 +179,7 @@ interface ShoppingRepository {
     suspend fun addItem(item: ShoppingItem): Long
     suspend fun updateItem(item: ShoppingItem)
     suspend fun deleteItem(id: Long)
+    suspend fun setFavorite(id: Long, favorite: Boolean)
 }
 
 interface TripRepository {
