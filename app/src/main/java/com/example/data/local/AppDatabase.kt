@@ -54,7 +54,7 @@ import com.example.data.local.entity.OutfitFeedbackEntity
         TripEntity::class,
         OutfitFeedbackEntity::class
     ],
-    version = 21,
+    version = 22,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -365,6 +365,31 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Repairs databases that were stamped as version 21 before the collection column was
+         * included in the final version-21 schema. The column check makes this safe for databases
+         * that already received the 20 -> 21 migration.
+         */
+        private val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val hasCollectionColumn = db.query("PRAGMA table_info(clothing_items)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndexOrThrow("name")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (cursor.getString(nameIndex) == "collection") {
+                            found = true
+                            break
+                        }
+                    }
+                    found
+                }
+
+                if (!hasCollectionColumn) {
+                    db.execSQL("ALTER TABLE clothing_items ADD COLUMN collection TEXT NOT NULL DEFAULT 'Men'")
+                }
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -391,6 +416,7 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(MIGRATION_18_19)
                     .addMigrations(MIGRATION_19_20)
                     .addMigrations(MIGRATION_20_21)
+                    .addMigrations(MIGRATION_21_22)
                     .build()
                 INSTANCE = instance
                 instance
