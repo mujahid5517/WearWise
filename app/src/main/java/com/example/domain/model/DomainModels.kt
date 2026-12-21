@@ -75,10 +75,29 @@ data class ClothingItem(
     val imageUrl: String? = null,
     val pattern: String = "",
     val ownerUid: String = "",
-    val catalogAssetName: String? = null
+    val catalogAssetName: String? = null,
+    /** Men, Women, or Unisex. Existing records default to Men. */
+    val collection: String = "Men"
 )
 
 object WardrobeTaxonomy {
+    private val menCategories = linkedMapOf(
+        "Tops" to listOf("T-shirts", "Shirts", "Sweaters", "Hoodies", "Blouses"),
+        "Bottoms" to listOf("Jeans", "Trousers", "Shorts", "Skirts"),
+        "Outerwear" to listOf("Jackets", "Coats", "Blazers"),
+        "Dresses and One-Piece" to listOf("Dresses", "Jumpsuits"),
+        "Shoes" to listOf("Sneakers", "Formal shoes", "Boots", "Sandals"),
+        "Accessories" to listOf("Watches", "Bags", "Belts", "Hats", "Sunglasses")
+    )
+    private val womenCategories = linkedMapOf(
+        "Tops" to listOf("Blouses", "Tops", "Women's shirts", "T-shirts"),
+        "Bottoms" to listOf("Jeans", "Trousers", "Leggings", "Skirts"),
+        "Outerwear" to listOf("Jackets", "Coats", "Sweaters", "Cardigans"),
+        "Dresses and One-Piece" to listOf("Dresses", "Jumpsuits"),
+        "Activewear" to listOf("Activewear", "Sportswear"),
+        "Shoes" to listOf("Heels", "Flats", "Boots", "Sneakers", "Sandals"),
+        "Accessories" to listOf("Handbags", "Jewelry", "Belts", "Hats", "Sunglasses")
+    )
     val categories = linkedMapOf(
         "Tops" to listOf("T-shirts", "Shirts", "Sweaters", "Hoodies", "Blouses"),
         "Bottoms" to listOf("Jeans", "Trousers", "Shorts", "Skirts"),
@@ -89,6 +108,11 @@ object WardrobeTaxonomy {
     )
     val seasons = listOf("All Season", "Spring", "Summer", "Autumn", "Winter")
     val occasions = listOf("Everyday", "Work", "Formal", "Party", "Sport", "Travel")
+    fun categoriesFor(collection: String): Map<String, List<String>> = when (collection) {
+        "Women" -> womenCategories
+        "Unisex" -> categories
+        else -> menCategories
+    }
 }
 
 data class Outfit(
