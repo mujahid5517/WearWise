@@ -8,7 +8,7 @@
             <InsightsFilterSettings>
               <option name="connection">
                 <ConnectionSetting>
-                  <option name="appId" value="com.aistudio.wearwise.kxmpzq" />
+                  <option name="appId" value="com.aistudio.wearwise.kxmpzq.githubpreview" />
                   <option name="mobileSdkAppId" value="1:515963340680:android:540f678fa4495b8a171c3d" />
                   <option name="projectId" value="wearwise-37b7c" />
                   <option name="projectNumber" value="515963340680" />
