@@ -415,6 +415,7 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(MIGRATION_17_18)
                     .addMigrations(MIGRATION_18_19)
                     .addMigrations(MIGRATION_19_20)
+                    .fallbackToDestructiveMigration(true)
                     .addMigrations(MIGRATION_20_21)
                     .addMigrations(MIGRATION_21_22)
                     .build()
