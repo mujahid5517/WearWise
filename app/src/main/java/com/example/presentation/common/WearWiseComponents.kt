@@ -565,7 +565,7 @@ fun WearWiseOutfitCard(
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = "AI VIRTUAL TRY-ON",
+                            text = if (outfit.previewImageUri.isNullOrBlank()) "WARDROBE PREVIEW" else "AI VIRTUAL TRY-ON",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = ObsidianBlack
@@ -787,7 +787,7 @@ private fun RecommendedOutfitItem(item: ClothingItem) {
     }
 }
 
-/** Shows only an actual generated try-on image; individual garment images are never collaged here. */
+/** Shows a real AI image when one exists, otherwise a non-AI layout of the actual selected garments. */
 @Composable
 private fun OutfitHeroArtwork(
     outfit: Outfit,
@@ -801,7 +801,7 @@ private fun OutfitHeroArtwork(
         if (outfitImage != null) {
             OutfitImageLayer(outfitImage, "Full-body model wearing ${outfit.title}", Modifier.fillMaxSize())
         } else {
-            OutfitImagePlaceholder(Modifier.fillMaxSize())
+            WardrobeOutfitCollage(outfit.items, Modifier.fillMaxSize())
             Column(
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -813,14 +813,61 @@ private fun OutfitHeroArtwork(
                     Text("Using the selected photos from your wardrobe", color = TextSecondary, fontSize = 11.sp, textAlign = TextAlign.Center)
                 } else {
                     Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CoutureAmber, modifier = Modifier.size(34.dp))
-                    Text("Full-body outfit preview", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    Text("Wardrobe outfit preview", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    Text("A layout of your selected wardrobe pieces", color = TextSecondary, fontSize = 11.sp, textAlign = TextAlign.Center)
                     if (!error.isNullOrBlank()) {
                         Text(error, color = TextSecondary, fontSize = 11.sp, textAlign = TextAlign.Center, lineHeight = 15.sp)
                     }
-                    Button(onClick = onGenerate, shape = RoundedCornerShape(20.dp), colors = ButtonDefaults.buttonColors(containerColor = CoutureAmber, contentColor = ObsidianBlack)) {
-                        Text(if (error.isNullOrBlank()) "GENERATE TRY-ON" else "TRY AGAIN", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    val quotaReached = error?.contains("generation limit", ignoreCase = true) == true
+                    Button(onClick = onGenerate, enabled = !isGenerating && !quotaReached, shape = RoundedCornerShape(20.dp), colors = ButtonDefaults.buttonColors(containerColor = CoutureAmber, contentColor = ObsidianBlack)) {
+                        Text(
+                            when {
+                                quotaReached -> "AI LIMIT REACHED"
+                                error.isNullOrBlank() -> "GENERATE AI TRY-ON"
+                                else -> "TRY AI AGAIN"
+                            },
+                            fontSize = 11.sp, fontWeight = FontWeight.Bold
+                        )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WardrobeOutfitCollage(items: List<ClothingItem>, modifier: Modifier = Modifier) {
+    if (items.isEmpty()) {
+        OutfitImagePlaceholder(modifier)
+        return
+    }
+    val context = LocalContext.current
+    Column(
+        modifier = modifier.padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items.take(6).chunked(2).forEach { pair ->
+            Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { item ->
+                    val image: Any? = item.imageUri ?: item.imageUrl ?: item.imageRes ?: item.catalogAssetName?.let {
+                        context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 }
+                    }
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(14.dp))
+                            .background(CardSelected).border(1.dp, CardBorder, RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (image != null) AsyncImage(image, item.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        else Icon(Icons.Default.Checkroom, item.name, tint = RoyalElectricViolet, modifier = Modifier.size(34.dp))
+                        Text(
+                            item.name, color = TextPrimary, fontSize = 9.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.align(Alignment.BottomCenter).background(Color(0x99000000)).fillMaxWidth().padding(5.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }

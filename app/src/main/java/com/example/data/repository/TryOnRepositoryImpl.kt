@@ -86,7 +86,9 @@ class TryOnRepositoryImpl(
         val bytes = baos.toByteArray()
         val generatedPath = fileStore.persistGeneratedBytes(bytes).getOrNull() ?: error("Failed to save image")
         val entity = TryOnPreviewEntity(
-            outfitId = outfit.id,
+            // Recommendations are often transient (id = 0). Persist their stable item-based
+            // cache key so the same selected garments reuse the successful AI result.
+            outfitId = outfit.previewCacheKey(),
             userPhotoPath = null,
             generatedImagePath = generatedPath,
             previewImageRes = null,
