@@ -169,7 +169,8 @@ fun ClothingItemEntity.toDomain(): ClothingItem {
         imageUrl = imageUrl,
         pattern = pattern,
         ownerUid = ownerUid,
-        catalogAssetName = catalogAssetName
+        catalogAssetName = catalogAssetName,
+        collection = collection
     )
 }
 
@@ -202,7 +203,8 @@ fun ClothingItem.toEntity(): ClothingItemEntity {
         imageUrl = imageUrl,
         pattern = pattern,
         ownerUid = ownerUid,
-        catalogAssetName = catalogAssetName
+        catalogAssetName = catalogAssetName,
+        collection = collection
     )
 }
 

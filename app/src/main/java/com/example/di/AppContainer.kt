@@ -13,6 +13,7 @@ import com.example.data.repository.OutfitFeedbackRepositoryImpl
 import com.example.data.repository.UserRepositoryImpl
 import com.example.data.media.TryOnFileStore
 import com.example.data.remote.tryon.GeminiVirtualTryOnProvider
+import com.example.data.remote.community.SupabaseCommunityPhotoStore
 import com.example.data.remote.tryon.TryOnCloudStore
 import com.example.data.remote.WardrobeCloudStore
 import com.example.data.remote.ShoppingCloudStore
@@ -57,6 +58,8 @@ class AppContainer(context: Context) {
     val auth: FirebaseAuth = FirebaseAuth.getInstance(firebaseApp)
     val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(firebaseApp)
     val storage: FirebaseStorage = FirebaseStorage.getInstance(firebaseApp)
+    val communityPhotoStore = SupabaseCommunityPhotoStore(appContext, auth)
+    val communityRepository = com.example.data.remote.community.CommunityRepository(auth, firestore, communityPhotoStore)
     val authenticationRepository = FirebaseAuthenticationRepository(auth, firestore, storage)
     val authentication: AuthenticationRepository = authenticationRepository
 
@@ -87,11 +90,11 @@ class AppContainer(context: Context) {
         WardrobeCloudStore(auth, firestore, storage),
         connectivityMonitor.isOnline
     )
+    val weatherRepository: WeatherRepository = OpenMeteoWeatherRepository(context)
     val outfitRepository: OutfitRepository = OutfitRepositoryImpl(
-        database, syncManager, auth, FirebaseFunctions.getInstance("africa-south1")
+        database, syncManager, auth, FirebaseFunctions.getInstance("africa-south1"), weatherRepository
     )
     val outfitFeedbackRepository = OutfitFeedbackRepositoryImpl(database, auth, firestore, connectivityMonitor)
-    val weatherRepository: WeatherRepository = OpenMeteoWeatherRepository(context)
     val shoppingCloudStore = ShoppingCloudStore(auth, firestore)
     val shoppingRepository: ShoppingRepository = ShoppingRepositoryImpl(
         database = database,

@@ -57,6 +57,8 @@ import com.example.presentation.trips.TripDetailScreen
 import com.example.presentation.trips.TripDetailViewModel
 import com.example.presentation.trips.TripsScreen
 import com.example.presentation.trips.TripsViewModel
+import com.example.presentation.community.CommunityScreen
+import com.example.presentation.community.CommunityViewModel
 import com.example.ui.theme.DarkNavyBg
 
 sealed class Screen(val route: String) {
@@ -78,6 +80,7 @@ sealed class Screen(val route: String) {
         fun createRoute(tripId: Long) = "trip_detail/$tripId"
     }
     data object Feedback : Screen("feedback")
+    data object Community : Screen("community")
 }
 
 internal fun shouldShowAssistantButton(currentRoute: String): Boolean =
@@ -86,7 +89,8 @@ internal fun shouldShowAssistantButton(currentRoute: String): Boolean =
         Screen.CreateAccount.route,
         Screen.SignIn.route,
         Screen.Onboarding.route,
-        Screen.AssistantChat.route
+        Screen.AssistantChat.route,
+        Screen.Community.route
     )
 
 @Composable
@@ -201,6 +205,9 @@ private fun WearWiseNavigationGraph(
     val feedbackViewModel = remember(viewModelStore) {
         FeedbackViewModel(container.outfitFeedbackRepository).also { viewModelStore.put("feedback", it) }
     }
+    val communityViewModel = remember(viewModelStore) {
+        CommunityViewModel(container.communityRepository).also { viewModelStore.put("community", it) }
+    }
 
     androidx.compose.runtime.CompositionLocalProvider(
         com.example.data.local.LocalAppLanguage provides currentLanguage,
@@ -302,7 +309,8 @@ private fun WearWiseNavigationGraph(
                         onNavigateToAvatar = { navController.navigate(Screen.Avatar.route) },
                         onNavigateToPlanner = { navController.navigate(Screen.Planner.route) },
                         onNavigateToProfile = { navController.navigate(Screen.Profile.route) },
-                        onNavigateToFeedback = { navController.navigate(Screen.Feedback.route) }
+                        onNavigateToFeedback = { navController.navigate(Screen.Feedback.route) },
+                        onNavigateToCommunity = { navController.navigate(Screen.Community.route) }
                     )
                 }
 
@@ -423,6 +431,12 @@ private fun WearWiseNavigationGraph(
                 }
                 composable(Screen.Feedback.route) {
                     FeedbackScreen(viewModel = feedbackViewModel, onNavigateToProfile = { navController.navigate(Screen.Profile.route) })
+                }
+                composable(Screen.Community.route) {
+                    CommunityScreen(
+                        viewModel = communityViewModel,
+                        onNavigateBack = { navController.popBackStack() }
+                    )
                 }
                 }
             }

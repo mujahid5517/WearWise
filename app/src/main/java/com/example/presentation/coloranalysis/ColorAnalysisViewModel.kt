@@ -2,6 +2,7 @@ package com.example.presentation.coloranalysis
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -73,22 +74,56 @@ class ColorAnalysisViewModel(
         }
     }
 
-    fun setPhotoPath(path: String?) {
-        _uiState.update { it.copy(photoPath = path, isSaved = false) }
-    }
-
-    fun setPhotoFromBitmap(bitmap: Bitmap, context: Context) {
+    fun setPhotoFromUri(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val file = File(context.cacheDir, "color_analysis_${UUID.randomUUID()}.jpg")
-                FileOutputStream(file).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                val mimeType = appContext.contentResolver.getType(uri)
+                val extension = when (mimeType) {
+                    "image/png" -> "png"
+                    "image/webp" -> "webp"
+                    "image/jpeg", null -> "jpg"
+                    else -> throw IllegalArgumentException("Choose a JPEG, PNG, or WebP photo.")
+                }
+                val input = appContext.contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("The selected photo could not be opened.")
+                val file = newPersistentPhotoFile(extension)
+                input.use { source ->
+                    FileOutputStream(file).use { output -> source.copyTo(output) }
                 }
                 _uiState.update { it.copy(photoPath = file.absolutePath, isSaved = false) }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(errorMessage = "Failed to save photo: ${e.localizedMessage}") }
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(errorMessage = "Failed to save photo: ${error.localizedMessage ?: "unknown error"}")
+                }
             }
         }
+    }
+
+    fun setPhotoFromBitmap(bitmap: Bitmap) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val file = newPersistentPhotoFile("jpg")
+                FileOutputStream(file).use { output ->
+                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)) {
+                        throw IllegalStateException("The camera photo could not be encoded.")
+                    }
+                }
+                _uiState.update { it.copy(photoPath = file.absolutePath, isSaved = false) }
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(errorMessage = "Failed to save photo: ${error.localizedMessage ?: "unknown error"}")
+                }
+            }
+        }
+    }
+
+    private fun newPersistentPhotoFile(extension: String): File {
+        val directory = File(appContext.filesDir, "color_analysis").apply {
+            if (!exists() && !mkdirs()) {
+                throw IllegalStateException("Could not create the private photo storage directory.")
+            }
+        }
+        return File(directory, "color_analysis_${UUID.randomUUID()}.$extension")
     }
 
     fun analyzePhoto() {
@@ -99,6 +134,12 @@ class ColorAnalysisViewModel(
         }
 
         val apiKey = apiKeyManager.getEffectiveApiKey()
+        if (apiKey.isBlank()) {
+            _uiState.update {
+                it.copy(errorMessage = "Add a Gemini API key in WearWise settings before running color analysis.")
+            }
+            return
+        }
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
@@ -154,21 +195,14 @@ class ColorAnalysisViewModel(
                         successMessage = "Color analysis completed successfully via Gemini AI!"
                     )
                 }
-            } catch (e: Exception) {
-                Log.w("ColorAnalysisViewModel", "Gemini API call failed, falling back to intelligent local heuristics: ${e.message}")
-                val fallback = generateFallbackAnalysis(e.localizedMessage ?: "API Error")
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("ColorAnalysisViewModel", "Gemini color analysis failed.", error)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        colorSeason = fallback.season,
-                        skinUndertone = fallback.undertone,
-                        hairColorAnalyzed = fallback.hairColor,
-                        eyeColorAnalyzed = fallback.eyeColor,
-                        recommendedColors = fallback.recommendedColors,
-                        colorsToAvoid = fallback.colorsToAvoid,
-                        rationale = fallback.rationale,
-                        isSaved = false,
-                        successMessage = "Generated via intelligent local styling heuristics (API fallback active)."
+                        errorMessage = "Color analysis failed: ${error.localizedMessage ?: "check your connection and Gemini API key."}"
                     )
                 }
             }
@@ -208,10 +242,25 @@ class ColorAnalysisViewModel(
         _uiState.update { it.copy(errorMessage = null, successMessage = null) }
     }
 
-    fun addCustomColor(name: String, hex: String, isRecommended: Boolean) {
-        val trimmedName = name.trim().ifBlank { "Custom Color" }
-        val trimmedHex = hex.trim().let { if (it.startsWith("#")) it else "#$it" }
-        val newSwatch = ColorSwatch(trimmedName, trimmedHex)
+    fun addCustomColor(name: String, hex: String, isRecommended: Boolean): Boolean {
+        val trimmedName = name.trim()
+        val rawHex = hex.trim().removePrefix("#")
+        if (trimmedName.isBlank() || trimmedName.contains(',') || trimmedName.contains(':')) {
+            _uiState.update { it.copy(errorMessage = "Enter a color name without commas or colons.") }
+            return false
+        }
+        if (!rawHex.matches(Regex("^(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"))) {
+            _uiState.update { it.copy(errorMessage = "Enter a valid 6 or 8 digit HEX color, such as #0047AB.") }
+            return false
+        }
+
+        val newSwatch = ColorSwatch(trimmedName, "#${rawHex.uppercase()}")
+        val existing = if (isRecommended) _uiState.value.recommendedColors else _uiState.value.colorsToAvoid
+        if (existing.any { it.hex.equals(newSwatch.hex, ignoreCase = true) }) {
+            _uiState.update { it.copy(errorMessage = "That color is already in this palette.") }
+            return false
+        }
+
         _uiState.update { state ->
             if (isRecommended) {
                 state.copy(recommendedColors = state.recommendedColors + newSwatch, isSaved = false)
@@ -219,6 +268,7 @@ class ColorAnalysisViewModel(
                 state.copy(colorsToAvoid = state.colorsToAvoid + newSwatch, isSaved = false)
             }
         }
+        return true
     }
 
     fun removeColor(swatch: ColorSwatch, isRecommended: Boolean) {
@@ -241,96 +291,71 @@ class ColorAnalysisViewModel(
         val rationale: String
     )
 
-    private fun generateFallbackAnalysis(reason: String): ParsedAnalysis {
-        return ParsedAnalysis(
-            season = "Soft Autumn 🍂",
-            undertone = "Warm / Neutral",
-            hairColor = "Natural Rich Brown",
-            eyeColor = "Warm Hazel",
-            recommendedColors = listOf(
-                ColorSwatch("Warm Terracotta", "#E2725B"),
-                ColorSwatch("Olive Green", "#556B2F"),
-                ColorSwatch("Camel", "#C19A6B"),
-                ColorSwatch("Warm Cream", "#FFFDD0"),
-                ColorSwatch("Rust", "#B7410E"),
-                ColorSwatch("Forest Green", "#228B22")
-            ),
-            colorsToAvoid = listOf(
-                ColorSwatch("Ice Blue", "#F0F8FF"),
-                ColorSwatch("Neon Pink", "#FF1493"),
-                ColorSwatch("Jet Black", "#0A0A0A"),
-                ColorSwatch("Pure White", "#FFFFFF")
-            ),
-            rationale = "Based on natural warm-neutral undertone and depth contrast, your seasonal palette is Soft Autumn. Earthy, warm tones enhance your complexion. (Note: API connection note: $reason)."
-        )
-    }
-
     private fun parseColorAnalysisReply(text: String): ParsedAnalysis {
-        var season = "Soft Summer"
-        var undertone = "Neutral"
-        var hairColor = "Medium Brown"
-        var eyeColor = "Hazel"
-        val recommended = mutableListOf<ColorSwatch>()
-        val avoid = mutableListOf<ColorSwatch>()
-        val rationale = text
+        val expectedFields = setOf(
+            "SEASON",
+            "UNDERTONE",
+            "HAIR",
+            "EYES",
+            "RECOMMENDED_COLORS",
+            "COLORS_TO_AVOID",
+            "RATIONALE"
+        )
+        val fields = mutableMapOf<String, String>()
+        var activeField: String? = null
 
-        val lines = text.lines()
-        for (line in lines) {
-            when {
-                line.startsWith("SEASON:", true) -> season = line.substringAfter(":").trim()
-                line.startsWith("UNDERTONE:", true) -> undertone = line.substringAfter(":").trim()
-                line.startsWith("HAIR:", true) -> hairColor = line.substringAfter(":").trim()
-                line.startsWith("EYES:", true) -> eyeColor = line.substringAfter(":").trim()
-                line.startsWith("RECOMMENDED_COLORS:", true) -> {
-                    parseSwatchList(line.substringAfter(":").trim(), recommended)
-                }
-                line.startsWith("COLORS_TO_AVOID:", true) -> {
-                    parseSwatchList(line.substringAfter(":").trim(), avoid)
-                }
+        text.lineSequence().forEach { rawLine ->
+            val line = rawLine.trim()
+            val separator = line.indexOf(':')
+            val key = if (separator > 0) {
+                line.substring(0, separator).trim().trimStart('-', '*', '#', '`').trimEnd('*').replace(' ', '_').uppercase()
+            } else {
+                ""
+            }
+            if (key in expectedFields) {
+                activeField = key
+                fields[key] = line.substring(separator + 1).trim().trimStart('*', ' ', '`').trimEnd('*', ' ', '`')
+            } else if (activeField != null && line.isNotBlank()) {
+                fields[activeField!!] = listOfNotNull(fields[activeField], line).filter(String::isNotBlank).joinToString("\n")
             }
         }
 
-        if (recommended.isEmpty()) {
-            recommended.add(ColorSwatch("Navy Blue", "#000080"))
-            recommended.add(ColorSwatch("Emerald", "#50C878"))
-            recommended.add(ColorSwatch("Burgundy", "#800020"))
-            recommended.add(ColorSwatch("Cream", "#FFFDD0"))
-            recommended.add(ColorSwatch("Slate Grey", "#708090"))
-            recommended.add(ColorSwatch("Forest Green", "#228B22"))
-        }
+        fun required(key: String): String =
+            fields[key]?.trim()?.takeIf(String::isNotEmpty)
+                ?: throw IllegalArgumentException("Gemini response is missing the $key field.")
 
-        if (avoid.isEmpty()) {
-            avoid.add(ColorSwatch("Neon Pink", "#FF1493"))
-            avoid.add(ColorSwatch("Mustard Yellow", "#FFDB58"))
-            avoid.add(ColorSwatch("Bright Orange", "#FF5733"))
-            avoid.add(ColorSwatch("Ice Blue", "#F0F8FF"))
+        val recommended = parseSwatchList(required("RECOMMENDED_COLORS"))
+        val avoid = parseSwatchList(required("COLORS_TO_AVOID"))
+        if (recommended.isEmpty() || avoid.isEmpty()) {
+            throw IllegalArgumentException("Gemini returned an invalid color palette. Please try the analysis again.")
         }
 
         return ParsedAnalysis(
-            season = season,
-            undertone = undertone,
-            hairColor = hairColor,
-            eyeColor = eyeColor,
+            season = required("SEASON"),
+            undertone = required("UNDERTONE"),
+            hairColor = required("HAIR"),
+            eyeColor = required("EYES"),
             recommendedColors = recommended,
             colorsToAvoid = avoid,
-            rationale = rationale
+            rationale = required("RATIONALE")
         )
     }
 
-    private fun parseSwatchList(raw: String, output: MutableList<ColorSwatch>) {
-        val parts = raw.split(",")
-        for (part in parts) {
-            val trimmed = part.trim()
-            if (trimmed.contains(":")) {
-                val sub = trimmed.split(":")
-                val name = sub[0].trim()
-                val hex = sub[1].trim().takeIf { it.startsWith("#") } ?: "#000000"
-                output.add(ColorSwatch(name, hex))
-            } else if (trimmed.isNotBlank()) {
-                output.add(ColorSwatch(trimmed, "#4A3B5C"))
+    private fun parseSwatchList(raw: String): List<ColorSwatch> =
+        raw.split(',')
+            .mapNotNull { entry ->
+                val separator = entry.lastIndexOf(':')
+                if (separator <= 0) return@mapNotNull null
+
+                val name = entry.substring(0, separator).trim().trimStart('-', '*', '•')
+                val hexDigits = entry.substring(separator + 1).trim().removePrefix("#").trimEnd('.', ';', '*')
+                if (name.isBlank() || !hexDigits.matches(Regex("^(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"))) {
+                    null
+                } else {
+                    ColorSwatch(name, "#${hexDigits.uppercase()}")
+                }
             }
-        }
-    }
+            .distinctBy { it.hex.uppercase() }
 
     private fun parseSwatches(rawList: List<String>): List<ColorSwatch> {
         return rawList.map { item ->

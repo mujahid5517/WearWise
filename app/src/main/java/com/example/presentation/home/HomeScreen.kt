@@ -65,6 +65,7 @@ import com.example.domain.usecase.ExecuteTryOnUseCase
 import com.example.presentation.planner.PlannerViewModel
 import com.example.presentation.common.GarmentSwapDialog
 import com.example.presentation.common.WearWiseCard
+import com.example.presentation.common.WearWiseButton
 import com.example.presentation.common.WearWiseDrawables
 import com.example.presentation.common.WearWiseOutfitCard
 import com.example.presentation.common.WearWiseTopBar
@@ -344,7 +345,8 @@ fun HomeScreen(
     onNavigateToAvatar: () -> Unit,
     onNavigateToPlanner: () -> Unit,
     onNavigateToProfile: () -> Unit,
-    onNavigateToFeedback: () -> Unit
+    onNavigateToFeedback: () -> Unit,
+    onNavigateToCommunity: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val outfitState by viewModel.outfit.collectAsState()
@@ -397,6 +399,13 @@ fun HomeScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
+            WearWiseButton(
+                text = "Explore style community",
+                onClick = onNavigateToCommunity,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
             // Greeting follows the currently signed-in user's profile.
             Row(
                 modifier = Modifier.fillMaxWidth(),
