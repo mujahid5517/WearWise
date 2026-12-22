@@ -3,31 +3,32 @@ package com.example.presentation.shopping
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.domain.model.ClothingItem
-import com.example.domain.model.ShoppingChatMessage
-import com.example.domain.model.ShoppingItem
 import com.example.domain.model.ShoppingAnalysis
 import com.example.domain.model.ShoppingBudget
+import com.example.domain.model.ShoppingChatMessage
+import com.example.domain.model.ShoppingItem
 import com.example.domain.model.UserProfile
 import com.example.domain.model.WeatherForecast
+import com.example.domain.model.WeatherDescriptions
 import com.example.domain.repository.OutfitFeedbackRepository
 import com.example.domain.repository.ShoppingRepository
 import com.example.domain.usecase.GetWeatherUseCase
 import com.example.domain.usecase.ManageWardrobeUseCase
 import com.example.domain.usecase.UserProfileUseCase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class ShoppingUiState(
     val messages: List<ShoppingChatMessage> = listOf(
         ShoppingChatMessage(
-            text = "Hello! I can give local styling and wardrobe-gap suggestions from your saved closet, profile, weather, budget, and outfit feedback. No live store catalog or purchase links are connected.",
+            text = "Hello! I can help with wardrobe styling, color combinations, and category gaps using your saved closet and profile. I don't provide live store listings or purchase links.",
             isUser = false
         )
     ),
@@ -56,12 +57,12 @@ class ShoppingViewModel(
 
     val shoppingItems: StateFlow<List<ShoppingItem>> = shoppingRepository
         ?.observeShoppingItems()
-        ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
         ?: MutableStateFlow(emptyList())
 
     val purchaseHistory: StateFlow<List<ShoppingItem>> = shoppingRepository
         ?.observePurchaseHistory()
-        ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
         ?: MutableStateFlow(emptyList())
 
     private val _uiState = MutableStateFlow(ShoppingUiState())
@@ -78,7 +79,10 @@ class ShoppingViewModel(
             }
             viewModelScope.launch {
                 repository.observeBudget().collect { budget ->
-                    _uiState.value = _uiState.value.copy(budget = budget.amount, currency = budget.currency)
+                    _uiState.value = _uiState.value.copy(
+                        budget = budget.amount,
+                        currency = budget.currency
+                    )
                     refreshRecommendations()
                 }
             }
@@ -88,52 +92,48 @@ class ShoppingViewModel(
                 }
             }
         }
+        feedbackRepository?.let { repository ->
+            viewModelScope.launch {
+                repository.observeFeedback().collect { refreshRecommendations() }
+            }
+        }
         loadWardrobeAndProfile()
         loadWeather()
-        feedbackRepository?.let { repository ->
-            viewModelScope.launch { repository.observeFeedback().collect { refreshRecommendations() } }
-        }
     }
 
     private fun loadWardrobeAndProfile() {
-        val wardrobeFlow = manageWardrobeUseCase?.getAllItems()
-        val profileFlow = userProfileUseCase?.getProfile()
-
-        if (wardrobeFlow != null && profileFlow != null) {
-            viewModelScope.launch {
-                combine(wardrobeFlow, profileFlow) { wardrobe, profile ->
-                    _wardrobeItems.value = wardrobe
-                    _userProfile.value = profile
-                    val name = profile?.nickname?.ifBlank { profile.firstName }?.takeIf { it.isNotBlank() } ?: "User"
-                    _uiState.value.copy(
-                        wardrobeCount = wardrobe.size,
-                        profileName = name
-                    )
-                }.catch {
-                    emit(_uiState.value)
-                }.collect { newState ->
-                    _uiState.value = newState
-                    refreshRecommendations()
-                }
+        val wardrobeFlow = manageWardrobeUseCase?.getAllItems() ?: return
+        val profileFlow = userProfileUseCase?.getProfile() ?: return
+        viewModelScope.launch {
+            combine(wardrobeFlow, profileFlow) { wardrobe, profile ->
+                _wardrobeItems.value = wardrobe
+                _userProfile.value = profile
+                val name = profile?.nickname?.ifBlank { profile.firstName }
+                    ?.takeIf(String::isNotBlank) ?: "User"
+                wardrobe to name
+            }.catch {
+                emit(_wardrobeItems.value to _uiState.value.profileName)
+            }.collect { (wardrobe, name) ->
+                _uiState.value = _uiState.value.copy(
+                    wardrobeCount = wardrobe.size,
+                    profileName = name
+                )
+                refreshRecommendations()
             }
         }
     }
 
     private fun loadWeather() {
         viewModelScope.launch {
-            getWeatherUseCase?.let { useCase ->
-                runCatching { useCase.cached() }
-                    .getOrNull()?.let { forecast ->
-                        _weatherForecast.value = forecast
-                        val desc = forecast.temperatureC?.let { temp ->
-                            val condition = forecast.weatherCode?.let(com.example.domain.model.WeatherDescriptions::describe)
-                            val rain = forecast.precipitationProbability?.let { " · rain $it%" }.orEmpty()
-                            "⛅ ${temp.toInt()}°C${condition?.let { " · $it" }.orEmpty()}$rain"
-                        }
-                        _uiState.value = _uiState.value.copy(weatherDescription = desc)
-                        refreshRecommendations()
-                    }
+            val forecast = runCatching { getWeatherUseCase?.cached() }.getOrNull() ?: return@launch
+            _weatherForecast.value = forecast
+            val description = forecast.temperatureC?.let { temperature ->
+                val condition = forecast.weatherCode?.let(WeatherDescriptions::describe)
+                val rain = forecast.precipitationProbability?.let { " · rain $it%" }.orEmpty()
+                "⛅ ${temperature.toInt()}°C${condition?.let { " · $it" }.orEmpty()}$rain"
             }
+            _uiState.value = _uiState.value.copy(weatherDescription = description)
+            refreshRecommendations()
         }
     }
 
@@ -142,37 +142,37 @@ class ShoppingViewModel(
         refreshRecommendations()
     }
 
+    fun selectFocusCategory(category: String?) {
+        _uiState.value = _uiState.value.copy(focusCategory = category)
+        refreshRecommendations()
+    }
+
     fun selectQuickPrompt(promptText: String) {
         sendMessage(promptText)
     }
 
     fun sendMessage(text: String) {
-        val trimmed = text.trim()
-        if (trimmed.isEmpty() || _uiState.value.isLoading) return
-
-        val repo = shoppingRepository
-        if (repo == null) {
-            _uiState.value = _uiState.value.copy(
-                errorMessage = "Shopping repository is unavailable."
-            )
+        val question = text.trim()
+        if (question.isEmpty() || _uiState.value.isLoading) return
+        val repository = shoppingRepository
+        if (repository == null) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Shopping repository is unavailable.")
             return
         }
 
-        val userMsg = ShoppingChatMessage(text = trimmed, isUser = true)
-        val currentMessages = _uiState.value.messages + userMsg
-
-        _uiState.value = _uiState.value.copy(
+        val beforeSend = _uiState.value
+        val currentMessages = beforeSend.messages + ShoppingChatMessage(question, isUser = true)
+        _uiState.value = beforeSend.copy(
             messages = currentMessages,
             isLoading = true,
             errorMessage = null,
             lastFailedMessage = null
         )
-
         viewModelScope.launch {
             try {
-                val history = if (currentMessages.size > 2) currentMessages.drop(1).dropLast(1) else emptyList()
-                val response = repo.chat(
-                    question = trimmed,
+                val history = currentMessages.drop(1).dropLast(1)
+                val response = repository.chat(
+                    question = question,
                     history = history,
                     wardrobe = _wardrobeItems.value,
                     profile = _userProfile.value,
@@ -182,32 +182,31 @@ class ShoppingViewModel(
                     weather = _uiState.value.weatherDescription,
                     focusCategory = _uiState.value.focusCategory
                 )
-
-                val aiMsg = ShoppingChatMessage(text = response, isUser = false)
                 _uiState.value = _uiState.value.copy(
-                    messages = _uiState.value.messages + aiMsg,
+                    messages = _uiState.value.messages + ShoppingChatMessage(response, isUser = false),
                     isLoading = false
                 )
-            } catch (e: Exception) {
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    errorMessage = e.localizedMessage ?: "Failed to receive response from AI Assistant.",
-                    lastFailedMessage = trimmed
+                    errorMessage = error.localizedMessage ?: "Failed to receive a response from the assistant.",
+                    lastFailedMessage = question
                 )
             }
         }
     }
 
     fun retryLastMessage() {
-        val failed = _uiState.value.lastFailedMessage ?: return
-        sendMessage(failed)
+        _uiState.value.lastFailedMessage?.let(::sendMessage)
     }
 
     fun clearChat() {
         _uiState.value = _uiState.value.copy(
             messages = listOf(
                 ShoppingChatMessage(
-                    text = "Chat history cleared. Ask for local styling or wardrobe-gap suggestions from your saved data.",
+                    "Chat history cleared. Ask for styling or wardrobe-gap suggestions from your saved data.",
                     isUser = false
                 )
             ),
@@ -249,9 +248,18 @@ class ShoppingViewModel(
     fun saveBudget(amount: Double, currency: String = _uiState.value.currency) {
         val repository = shoppingRepository ?: return
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSavingBudget = true)
-            runCatching { repository.updateBudget(ShoppingBudget(amount = amount, currency = currency)) }
-            _uiState.value = _uiState.value.copy(isSavingBudget = false)
+            _uiState.value = _uiState.value.copy(isSavingBudget = true, errorMessage = null)
+            try {
+                repository.updateBudget(ShoppingBudget(amount = amount, currency = currency))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    errorMessage = error.localizedMessage ?: "Could not save the shopping budget."
+                )
+            } finally {
+                _uiState.value = _uiState.value.copy(isSavingBudget = false)
+            }
         }
     }
 
@@ -259,32 +267,44 @@ class ShoppingViewModel(
         val repository = shoppingRepository ?: return
         viewModelScope.launch {
             val state = _uiState.value
-            val spent = shoppingItems.value
+            val items = shoppingItems.value
+            val spent = items
                 .filter { it.status.equals("PURCHASED", true) && it.currency.equals(state.currency, true) }
                 .sumOf { (it.actualPrice ?: it.estimatedPrice).coerceAtLeast(0.0) * it.quantity.coerceAtLeast(1) }
             val remainingBudget = (state.budget - spent).coerceAtLeast(0.0)
-            val feedback = runCatching { feedbackRepository?.preferenceSummary().orEmpty() }.getOrDefault(emptyMap())
-            val analysis = runCatching {
+            val feedback = try {
+                feedbackRepository?.preferenceSummary().orEmpty()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyMap()
+            }
+            val analysis = try {
                 repository.analyzeWardrobe(
                     wardrobe = _wardrobeItems.value,
                     profile = _userProfile.value,
                     budget = remainingBudget,
                     currency = state.currency,
                     occasion = state.selectedOccasion,
-                    weather = state.weatherDescription ?: _weatherForecast.value?.temperatureC?.let { "${it.toInt()}°C" },
+                    weather = state.weatherDescription
+                        ?: _weatherForecast.value?.temperatureC?.let { "${it.toInt()}°C" },
                     focusCategory = state.focusCategory,
                     feedback = feedback
                 )
-            }.getOrNull()
-            val savedCategories = shoppingItems.value
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            val savedCategories = items
                 .filter { it.status.equals("NEEDED", true) || it.status.equals("PURCHASED", true) }
                 .map { it.category.lowercase() }
             val filteredAnalysis = analysis?.copy(
                 recommendations = analysis.recommendations.filterNot { recommendation ->
-                    savedCategories.any { savedCategory ->
-                        savedCategory == recommendation.category.lowercase() ||
-                            savedCategory.contains(recommendation.category.lowercase()) ||
-                            recommendation.category.lowercase().contains(savedCategory)
+                    savedCategories.any { category ->
+                        category == recommendation.category.lowercase() ||
+                            category.contains(recommendation.category.lowercase()) ||
+                            recommendation.category.lowercase().contains(category)
                     }
                 }
             )

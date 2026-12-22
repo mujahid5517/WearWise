@@ -10,7 +10,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class ConnectivityMonitor(context: Context) {
-    private val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    private val connectivityManager =
+        context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+
     private val _isOnline = MutableStateFlow(checkOnline())
     val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
 
@@ -19,21 +21,32 @@ class ConnectivityMonitor(context: Context) {
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
         runCatching {
-            cm?.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+            connectivityManager?.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    _isOnline.value = true
+                    connectivityManager?.getNetworkCapabilities(network)?.let { capabilities ->
+                        _isOnline.value = capabilities.isValidatedInternet()
+                    }
                 }
+
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                    _isOnline.value = capabilities.isValidatedInternet()
+                }
+
                 override fun onLost(network: Network) {
-                    _isOnline.value = false
+                    _isOnline.value = checkOnline()
                 }
             })
         }
     }
 
     private fun checkOnline(): Boolean {
-        val cm = cm ?: return false
-        val active = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(active) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        val manager = connectivityManager ?: return false
+        val activeNetwork = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(activeNetwork) ?: return false
+        return capabilities.isValidatedInternet()
     }
+
+    private fun NetworkCapabilities.isValidatedInternet(): Boolean =
+        hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 }

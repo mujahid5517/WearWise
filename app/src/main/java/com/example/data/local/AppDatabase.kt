@@ -55,7 +55,7 @@ import com.example.data.local.entity.OutfitFeedbackEntity
         OutfitFeedbackEntity::class
     ],
     version = 22,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun userProfileDao(): UserProfileDao
@@ -253,11 +253,27 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         private val MIGRATION_15_16 = object : Migration(15, 16) {
-            override fun migrate(db: SupportSQLiteDatabase) {}
+            override fun migrate(db: SupportSQLiteDatabase) {
+                if (!hasProfileColumn(db, "recommendedColorHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN recommendedColorHexes TEXT NOT NULL DEFAULT ''")
+                }
+                if (!hasProfileColumn(db, "colorsToAvoidHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN colorsToAvoidHexes TEXT NOT NULL DEFAULT ''")
+                }
+            }
         }
 
         private val MIGRATION_16_17 = object : Migration(16, 17) {
             override fun migrate(db: SupportSQLiteDatabase) {
+                // Some version-16 installs predate the personal-color hex migration. Add
+                // only missing fields so values already stored by 15 -> 16 remain intact.
+                if (!hasProfileColumn(db, "recommendedColorHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN recommendedColorHexes TEXT NOT NULL DEFAULT ''")
+                }
+                if (!hasProfileColumn(db, "colorsToAvoidHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN colorsToAvoidHexes TEXT NOT NULL DEFAULT ''")
+                }
+
                 db.execSQL(
                     """
                     CREATE TABLE user_profiles_new (
@@ -285,7 +301,9 @@ abstract class AppDatabase : RoomDatabase() {
                         hairColorAnalyzed TEXT NOT NULL,
                         eyeColorAnalyzed TEXT NOT NULL,
                         recommendedColors TEXT NOT NULL,
+                        recommendedColorHexes TEXT NOT NULL DEFAULT '',
                         colorsToAvoid TEXT NOT NULL,
+                        colorsToAvoidHexes TEXT NOT NULL DEFAULT '',
                         colorAnalysisRationale TEXT NOT NULL,
                         colorAnalysisPhotoPath TEXT,
                         createdAt INTEGER NOT NULL,
@@ -302,8 +320,9 @@ abstract class AppDatabase : RoomDatabase() {
                         favoriteColors, avoidedColors, commonOccasions, climate,
                         silhouetteArchetype, profileImage, profileImageRes, colorSeason,
                         skinUndertone, hairColorAnalyzed, eyeColorAnalyzed,
-                        recommendedColors, colorsToAvoid, colorAnalysisRationale,
-                        colorAnalysisPhotoPath, createdAt, updatedAt
+                        recommendedColors, recommendedColorHexes, colorsToAvoid,
+                        colorsToAvoidHexes, colorAnalysisRationale, colorAnalysisPhotoPath,
+                        createdAt, updatedAt
                     )
                     SELECT
                         id, '', firstName, nickname, email, ageRange, gender,
@@ -311,8 +330,9 @@ abstract class AppDatabase : RoomDatabase() {
                         favoriteColors, avoidedColors, commonOccasions, climate,
                         silhouetteArchetype, profileImage, profileImageRes, colorSeason,
                         skinUndertone, hairColorAnalyzed, eyeColorAnalyzed,
-                        recommendedColors, colorsToAvoid, colorAnalysisRationale,
-                        colorAnalysisPhotoPath, createdAt, updatedAt
+                        recommendedColors, recommendedColorHexes, colorsToAvoid,
+                        colorsToAvoidHexes, colorAnalysisRationale, colorAnalysisPhotoPath,
+                        createdAt, updatedAt
                     FROM user_profiles
                     """.trimIndent()
                 )
@@ -323,17 +343,37 @@ abstract class AppDatabase : RoomDatabase() {
 
         private val MIGRATION_17_18 = object : Migration(17, 18) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("UPDATE user_profiles SET email = '' WHERE email = 'yared@institution.edu'")
-                db.execSQL("UPDATE user_profiles SET country = '' WHERE country = 'United States'")
-                db.execSQL("UPDATE user_profiles SET region = '' WHERE region = 'Cambridge, MA'")
-                db.execSQL("UPDATE user_profiles SET profession = '' WHERE profession = 'Academic & Research'")
-                db.execSQL("UPDATE user_profiles SET dressEnvironment = '' WHERE dressEnvironment = 'University / Research'")
-                db.execSQL("UPDATE user_profiles SET stylePreferences = '' WHERE stylePreferences = 'Smart Casual'")
-                db.execSQL("UPDATE user_profiles SET favoriteColors = '' WHERE favoriteColors = 'Deep Navy,Charcoal'")
-                db.execSQL("UPDATE user_profiles SET avoidedColors = '' WHERE avoidedColors = 'Neon Yellow'")
-                db.execSQL("UPDATE user_profiles SET commonOccasions = '' WHERE commonOccasions = 'Work,Everyday'")
-                db.execSQL("UPDATE user_profiles SET climate = '' WHERE climate = 'Temperate'")
-                db.execSQL("UPDATE user_profiles SET silhouetteArchetype = '' WHERE silhouetteArchetype = 'Athletic Lean'")
+                // Clear only the complete legacy demo profile. Matching common values
+                // independently could erase legitimate profile data.
+                db.execSQL(
+                    """
+                    UPDATE user_profiles
+                    SET email = '',
+                        country = '',
+                        region = '',
+                        profession = '',
+                        dressEnvironment = '',
+                        stylePreferences = '',
+                        favoriteColors = '',
+                        avoidedColors = '',
+                        commonOccasions = '',
+                        climate = '',
+                        silhouetteArchetype = ''
+                    WHERE id = 1
+                      AND ownerUid = ''
+                      AND email = 'yared@institution.edu'
+                      AND country = 'United States'
+                      AND region = 'Cambridge, MA'
+                      AND profession = 'Academic & Research'
+                      AND dressEnvironment = 'University / Research'
+                      AND stylePreferences = 'Smart Casual'
+                      AND favoriteColors = 'Deep Navy,Charcoal'
+                      AND avoidedColors = 'Neon Yellow'
+                      AND commonOccasions = 'Work,Everyday'
+                      AND climate = 'Temperate'
+                      AND silhouetteArchetype = 'Athletic Lean'
+                    """.trimIndent()
+                )
             }
         }
 
@@ -365,30 +405,68 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private fun hasProfileColumn(db: SupportSQLiteDatabase, column: String): Boolean =
+            db.query("PRAGMA table_info(user_profiles)").use { cursor ->
+                val nameColumn = cursor.getColumnIndex("name")
+                nameColumn >= 0 && buildList {
+                    while (cursor.moveToNext()) add(cursor.getString(nameColumn))
+                }.contains(column)
+            }
+
         /**
-         * Repairs databases that were stamped as version 21 before the collection column was
-         * included in the final version-21 schema. The column check makes this safe for databases
-         * that already received the 20 -> 21 migration.
+         * Repairs version-21 databases created by either branch. Each operation checks the live
+         * schema first, so databases that already contain a field are left unchanged.
          */
         private val MIGRATION_21_22 = object : Migration(21, 22) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 val hasCollectionColumn = db.query("PRAGMA table_info(clothing_items)").use { cursor ->
-                    val nameIndex = cursor.getColumnIndexOrThrow("name")
+                    val nameIndex = cursor.getColumnIndex("name")
                     var found = false
-                    while (cursor.moveToNext()) {
-                        if (cursor.getString(nameIndex) == "collection") {
-                            found = true
-                            break
+                    if (nameIndex >= 0) {
+                        while (cursor.moveToNext()) {
+                            if (cursor.getString(nameIndex) == "collection") {
+                                found = true
+                                break
+                            }
                         }
                     }
                     found
                 }
-
                 if (!hasCollectionColumn) {
                     db.execSQL("ALTER TABLE clothing_items ADD COLUMN collection TEXT NOT NULL DEFAULT 'Men'")
                 }
+                if (!hasProfileColumn(db, "recommendedColorHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN recommendedColorHexes TEXT NOT NULL DEFAULT ''")
+                }
+                if (!hasProfileColumn(db, "colorsToAvoidHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN colorsToAvoidHexes TEXT NOT NULL DEFAULT ''")
+                }
             }
         }
+
+        internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6,
+            MIGRATION_6_7,
+            MIGRATION_7_8,
+            MIGRATION_8_9,
+            MIGRATION_9_10,
+            MIGRATION_10_11,
+            MIGRATION_11_12,
+            MIGRATION_12_13,
+            MIGRATION_13_14,
+            MIGRATION_14_15,
+            MIGRATION_15_16,
+            MIGRATION_16_17,
+            MIGRATION_17_18,
+            MIGRATION_18_19,
+            MIGRATION_19_20,
+            MIGRATION_20_21,
+            MIGRATION_21_22
+        )
 
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -397,27 +475,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "wearwise_db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
-                    .addMigrations(MIGRATION_3_4)
-                    .addMigrations(MIGRATION_4_5)
-                    .addMigrations(MIGRATION_5_6)
-                    .addMigrations(MIGRATION_6_7)
-                    .addMigrations(MIGRATION_7_8)
-                    .addMigrations(MIGRATION_8_9)
-                    .addMigrations(MIGRATION_9_10)
-                    .addMigrations(MIGRATION_10_11)
-                    .addMigrations(MIGRATION_11_12)
-                    .addMigrations(MIGRATION_12_13)
-                    .addMigrations(MIGRATION_13_14)
-                    .addMigrations(MIGRATION_14_15)
-                    .addMigrations(MIGRATION_15_16)
-                    .addMigrations(MIGRATION_16_17)
-                    .addMigrations(MIGRATION_17_18)
-                    .addMigrations(MIGRATION_18_19)
-                    .addMigrations(MIGRATION_19_20)
-                    .fallbackToDestructiveMigration(true)
-                    .addMigrations(MIGRATION_20_21)
-                    .addMigrations(MIGRATION_21_22)
+                    .addMigrations(*ALL_MIGRATIONS)
                     .build()
                 INSTANCE = instance
                 instance

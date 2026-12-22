@@ -21,6 +21,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import com.example.di.AppContainer
 import com.example.domain.repository.AuthenticatedUser
@@ -111,6 +113,24 @@ fun WearWiseApp(container: AppContainer) {
     }
 }
 
+private class WearWiseViewModelFactory<T : ViewModel>(
+    private val viewModelClass: Class<T>,
+    private val creator: () -> T
+) : ViewModelProvider.Factory {
+    override fun <VM : ViewModel> create(modelClass: Class<VM>): VM {
+        require(modelClass.isAssignableFrom(viewModelClass))
+        return checkNotNull(modelClass.cast(creator()))
+    }
+}
+
+private inline fun <reified T : ViewModel> ViewModelStore.getOrCreate(
+    key: String,
+    noinline creator: () -> T
+): T = ViewModelProvider(
+    this,
+    WearWiseViewModelFactory(T::class.java, creator)
+).get(key, T::class.java)
+
 @Composable
 private fun WearWiseNavigationGraph(
     container: AppContainer,
@@ -132,7 +152,7 @@ private fun WearWiseNavigationGraph(
     val themeMode by container.themePreferences.themeMode.collectAsState()
     val activeProfile by container.userProfileUseCase.getProfile().collectAsState(initial = null)
     val authViewModel = remember(viewModelStore) {
-        AuthViewModel(container.authentication).also { viewModelStore.put("auth", it) }
+        viewModelStore.getOrCreate("auth") { AuthViewModel(container.authentication) }
     }
 
     val mainDestinations = listOf(
@@ -148,65 +168,76 @@ private fun WearWiseNavigationGraph(
 
     // ViewModels with constructor injection via container
     val homeViewModel = remember(viewModelStore) {
-        HomeViewModel(
-            container.getDailyRecommendationUseCase,
-            container.userProfileUseCase,
-            container.manageWardrobeUseCase,
-            container.outfitRepository,
-            container.outfitFeedbackRepository,
-            container.executeTryOnUseCase,
-            container.connectivityMonitor.isOnline
-        ).also { viewModelStore.put("home", it) }
+        viewModelStore.getOrCreate("home") {
+            HomeViewModel(
+                container.getDailyRecommendationUseCase,
+                container.userProfileUseCase,
+                container.manageWardrobeUseCase,
+                container.outfitRepository,
+                container.outfitFeedbackRepository,
+                container.executeTryOnUseCase,
+                container.connectivityMonitor.isOnline
+            )
+        }
     }
     val wardrobeViewModel = remember(viewModelStore) {
-        WardrobeViewModel(container.manageWardrobeUseCase, container.tryOnFileStore, container.apiKeyManager)
-            .also { viewModelStore.put("wardrobe", it) }
+        viewModelStore.getOrCreate("wardrobe") {
+            WardrobeViewModel(container.manageWardrobeUseCase, container.tryOnFileStore, container.apiKeyManager)
+        }
     }
     val tryOnViewModel = remember(viewModelStore) {
-        TryOnViewModel(
-            container.executeTryOnUseCase,
-            container.manageWardrobeUseCase,
-            container.userProfileUseCase,
-            container.outfitRepository
-        ).also { viewModelStore.put("try-on", it) }
+        viewModelStore.getOrCreate("try-on") {
+            TryOnViewModel(
+                container.executeTryOnUseCase,
+                container.manageWardrobeUseCase,
+                container.userProfileUseCase,
+                container.outfitRepository
+            )
+        }
     }
     val plannerViewModel = remember(viewModelStore) {
-        PlannerViewModel(
-            container.weeklyPlannerUseCase,
-            container.manageWardrobeUseCase,
-            container.outfitRepository,
-            container.getWeatherUseCase,
-            container.appContext,
-            container.connectivityMonitor.isOnline
-        )
-            .also { viewModelStore.put("planner", it) }
+        viewModelStore.getOrCreate("planner") {
+            PlannerViewModel(
+                container.weeklyPlannerUseCase,
+                container.manageWardrobeUseCase,
+                container.outfitRepository,
+                container.getWeatherUseCase,
+                container.appContext,
+                container.connectivityMonitor.isOnline
+            )
+        }
     }
     val profileViewModel = remember(viewModelStore) {
-        ProfileViewModel(container.userProfileUseCase, container.apiKeyManager, container.authentication, container.database, container.appContext)
-            .also { viewModelStore.put("profile", it) }
+        viewModelStore.getOrCreate("profile") {
+            ProfileViewModel(container.userProfileUseCase, container.apiKeyManager, container.authentication, container.database, container.appContext)
+        }
     }
     val shoppingViewModel = remember(viewModelStore) {
-        ShoppingViewModel(
-            container.shoppingRepository,
-            container.manageWardrobeUseCase,
-            container.userProfileUseCase,
-            container.getWeatherUseCase,
-            container.outfitFeedbackRepository
-        ).also { viewModelStore.put("shopping", it) }
+        viewModelStore.getOrCreate("shopping") {
+            ShoppingViewModel(
+                container.shoppingRepository,
+                container.manageWardrobeUseCase,
+                container.userProfileUseCase,
+                container.getWeatherUseCase,
+                container.outfitFeedbackRepository
+            )
+        }
     }
     val colorAnalysisViewModel = remember(viewModelStore) {
-        ColorAnalysisViewModel(
-            container.userProfileUseCase,
-            container.apiKeyManager,
-            container.tryOnFileStore,
-            container.appContext
-        ).also { viewModelStore.put("color-analysis", it) }
+        viewModelStore.getOrCreate("color-analysis") {
+            ColorAnalysisViewModel(
+                container.userProfileUseCase,
+                container.apiKeyManager,
+                container.tryOnFileStore,
+                container.appContext
+            )
+        }
     }
     val feedbackViewModel = remember(viewModelStore) {
-        FeedbackViewModel(container.outfitFeedbackRepository).also { viewModelStore.put("feedback", it) }
+        viewModelStore.getOrCreate("feedback") { FeedbackViewModel(container.outfitFeedbackRepository) }
     }
     val communityViewModel = remember(viewModelStore) {
-        CommunityViewModel(container.communityRepository).also { viewModelStore.put("community", it) }
+        viewModelStore.getOrCreate("community") { CommunityViewModel(container.communityRepository) }
     }
 
     androidx.compose.runtime.CompositionLocalProvider(
@@ -390,7 +421,7 @@ private fun WearWiseNavigationGraph(
                 composable(Screen.Trips.route) {
                     TripsScreen(
                         viewModel = remember(viewModelStore) {
-                            TripsViewModel(container.tripRepository).also { viewModelStore.put("trips", it) }
+                            viewModelStore.getOrCreate("trips") { TripsViewModel(container.tripRepository) }
                         },
                         onNavigateToCreateTrip = { navController.navigate(Screen.CreateTrip.route) },
                         onNavigateToTripDetail = { tripId -> navController.navigate(Screen.TripDetail.createRoute(tripId)) },
@@ -401,12 +432,14 @@ private fun WearWiseNavigationGraph(
                 composable(Screen.CreateTrip.route) {
                     CreateTripScreen(
                         viewModel = remember(viewModelStore) {
-                            CreateTripViewModel(
-                                container.tripRepository,
-                                container.wardrobeRepository,
-                                container.userRepository,
-                                container.weatherRepository
-                            ).also { viewModelStore.put("create-trip", it) }
+                            viewModelStore.getOrCreate("create-trip") {
+                                CreateTripViewModel(
+                                    container.tripRepository,
+                                    container.wardrobeRepository,
+                                    container.userRepository,
+                                    container.weatherRepository
+                                )
+                            }
                         },
                         onNavigateBack = { navController.popBackStack() },
                         onTripCreated = { tripId ->
@@ -423,8 +456,9 @@ private fun WearWiseNavigationGraph(
                     val tripId = backStackEntry.arguments?.getLong("tripId") ?: 0L
                     TripDetailScreen(
                         viewModel = remember(viewModelStore, tripId) {
-                            TripDetailViewModel(container.tripRepository, tripId)
-                                .also { viewModelStore.put("trip-detail-$tripId", it) }
+                            viewModelStore.getOrCreate("trip-detail-$tripId") {
+                                TripDetailViewModel(container.tripRepository, tripId)
+                            }
                         },
                         onNavigateBack = { navController.popBackStack() }
                     )

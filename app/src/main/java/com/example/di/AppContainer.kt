@@ -8,9 +8,9 @@ import com.example.data.local.LanguageManager
 import com.example.data.local.ThemePreferences
 import com.example.data.auth.FirebaseAuthenticationRepository
 import com.example.data.repository.DatabaseSeeder
+import com.example.data.repository.UserRepositoryImpl
 import com.example.data.repository.OutfitRepositoryImpl
 import com.example.data.repository.OutfitFeedbackRepositoryImpl
-import com.example.data.repository.UserRepositoryImpl
 import com.example.data.media.TryOnFileStore
 import com.example.data.remote.tryon.GeminiVirtualTryOnProvider
 import com.example.data.remote.community.SupabaseCommunityPhotoStore
@@ -70,7 +70,7 @@ class AppContainer(context: Context) {
 
     // Connectivity + Sync infrastructure
     val connectivityMonitor = ConnectivityMonitor(context)
-    val syncManager = SyncManager(database, connectivityMonitor)
+    val syncManager = SyncManager(database)
 
     init {
         CoroutineScope(Dispatchers.IO).launch {
@@ -99,7 +99,8 @@ class AppContainer(context: Context) {
     val shoppingRepository: ShoppingRepository = ShoppingRepositoryImpl(
         database = database,
         cloudStore = shoppingCloudStore,
-        connectivity = connectivityMonitor.isOnline
+        connectivity = connectivityMonitor.isOnline,
+        apiKeyManager = apiKeyManager
     )
     val tryOnFileStore = TryOnFileStore(context)
     val tryOnImageProvider = GeminiVirtualTryOnProvider()

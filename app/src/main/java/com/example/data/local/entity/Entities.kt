@@ -1,5 +1,6 @@
 package com.example.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -29,7 +30,9 @@ data class UserProfileEntity(
     val hairColorAnalyzed: String = "",
     val eyeColorAnalyzed: String = "",
     val recommendedColors: String = "",
+    @ColumnInfo(defaultValue = "''") val recommendedColorHexes: String = "",
     val colorsToAvoid: String = "",
+    @ColumnInfo(defaultValue = "''") val colorsToAvoidHexes: String = "",
     val colorAnalysisRationale: String = "",
     val colorAnalysisPhotoPath: String? = null,
     val createdAt: Long,
@@ -66,7 +69,7 @@ data class ClothingItemEntity(
     val pattern: String = "",
     val ownerUid: String = "",
     val catalogAssetName: String? = null,
-    val collection: String = "Men"
+    @ColumnInfo(defaultValue = "'Men'") val collection: String = "Men"
 )
 
 @Entity(tableName = "outfits")
@@ -87,8 +90,8 @@ data class OutfitEntity(
     val colorHarmonyScore: Int,
     val createdAt: Long,
     val ownerUid: String = "",
-    @androidx.room.ColumnInfo(defaultValue = "''") val colorCompatibilityExplanation: String = "",
-    @androidx.room.ColumnInfo(defaultValue = "''") val occasionSuitability: String = ""
+    @ColumnInfo(defaultValue = "''") val colorCompatibilityExplanation: String = "",
+    @ColumnInfo(defaultValue = "''") val occasionSuitability: String = ""
 )
 
 @Entity(tableName = "outfit_items", primaryKeys = ["outfitId", "clothingId"])
@@ -134,7 +137,7 @@ data class WeeklyScheduleEntity(
     val occasion: String = "Everyday",
     val reminderEnabled: Boolean = false,
     val reminderTimeMinutes: Int = 480,
-    val activityTimeMinutes: Int = 540,
+    @ColumnInfo(defaultValue = "540") val activityTimeMinutes: Int = 9 * 60,
     val notes: String = "",
     val wornAtEpochMillis: Long? = null,
     val ownerUid: String = ""
@@ -165,10 +168,10 @@ data class ShoppingItemEntity(
     val priority: String = "MEDIUM",
     val status: String = "NEEDED",
     val favorite: Boolean = false,
-    val quantity: Int = 1,
+    @ColumnInfo(defaultValue = "1") val quantity: Int = 1,
     val actualPrice: Double? = null,
     val purchasedAt: Long? = null,
-    val isDeleted: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val isDeleted: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -191,16 +194,16 @@ data class TripEntity(
     val occasion: String,
     val packingListJson: String,
     val itineraryJson: String,
-    val ownerUid: String = "",
+    @ColumnInfo(defaultValue = "''") val ownerUid: String = "",
     val createdAt: Long = System.currentTimeMillis(),
-    val destinationLat: Double? = null,
-    val destinationLng: Double? = null,
-    val repackingAlert: String = "",
-    val originLat: Double? = null,
-    val originLng: Double? = null,
-    val travelDistanceKm: Double? = null,
-    val travelDurationHours: Double? = null,
-    val transportMode: String = "Car"
+    @ColumnInfo(defaultValue = "NULL") val destinationLat: Double? = null,
+    @ColumnInfo(defaultValue = "NULL") val destinationLng: Double? = null,
+    @ColumnInfo(defaultValue = "''") val repackingAlert: String = "",
+    @ColumnInfo(defaultValue = "NULL") val originLat: Double? = null,
+    @ColumnInfo(defaultValue = "NULL") val originLng: Double? = null,
+    @ColumnInfo(defaultValue = "NULL") val travelDistanceKm: Double? = null,
+    @ColumnInfo(defaultValue = "NULL") val travelDurationHours: Double? = null,
+    @ColumnInfo(defaultValue = "'Car'") val transportMode: String = "Car"
 )
 
 @Entity(tableName = "outfit_feedback", indices = [androidx.room.Index(value = ["ownerUid", "outfitId"], unique = true)])
@@ -222,4 +225,3 @@ data class OutfitFeedbackEntity(
     val synced: Boolean = false,
     val deleted: Boolean = false
 )
-

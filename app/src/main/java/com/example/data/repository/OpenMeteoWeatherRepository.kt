@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import android.location.Geocoder
 import com.example.domain.model.DailyWeather
 import com.example.domain.model.HourlyWeather
 import com.example.domain.model.WeatherForecast
@@ -10,6 +11,7 @@ import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -22,20 +24,23 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 class OpenMeteoWeatherRepository(
-    context: Context
+    context: Context,
+    private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(20, TimeUnit.SECONDS)
+        .build(),
+    moshi: Moshi = Moshi.Builder()
+        .add(KotlinJsonAdapterFactory())
+        .build()
 ) : WeatherRepository {
-    private val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-    private val moshi = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    private val moshi = moshi
     private val forecastAdapter = moshi.adapter(WeatherForecast::class.java)
     private val locationAdapter = moshi.adapter(WeatherLocation::class.java)
     private val responseAdapter = moshi.adapter(OpenMeteoResponse::class.java)
     private val locationsAdapter = moshi.adapter(GeocodingResponse::class.java)
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .callTimeout(20, TimeUnit.SECONDS)
-        .build()
-
     override suspend fun refresh(location: WeatherLocation, force: Boolean): WeatherForecast =
         withContext(Dispatchers.IO) {
             require(location.latitude in -90.0..90.0 && location.longitude in -180.0..180.0) {
@@ -64,8 +69,15 @@ class OpenMeteoWeatherRepository(
                 .addQueryParameter("precipitation_unit", "mm")
                 .addQueryParameter("timezone", "auto")
                 .build()
-            val response = responseAdapter.fromJson(execute(url.toString()))
-                ?: throw IOException("Open-Meteo returned an empty weather response.")
+            val response = try {
+                responseAdapter.fromJson(execute(url.toString()))
+                    ?: throw IOException("Open-Meteo returned an empty weather response.")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (sameLocation && cached != null) return@withContext cached.copy(isCached = true)
+                throw error
+            }
             val current = response.current
                 ?: throw IOException("Open-Meteo response did not contain current conditions.")
             val hourly = response.hourly
@@ -133,27 +145,56 @@ class OpenMeteoWeatherRepository(
     override suspend fun searchLocations(query: String): List<WeatherLocation> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         require(trimmed.length >= 2) { "Enter at least two characters to search for a city." }
-        val url = GEOCODING_URL.toHttpUrl().newBuilder()
-            .addQueryParameter("name", trimmed)
-            .addQueryParameter("count", "8")
-            .addQueryParameter("language", "en")
-            .addQueryParameter("format", "json")
-            .build()
-        val response = locationsAdapter.fromJson(execute(url.toString()))
-        response?.results.orEmpty().map { result ->
-            val displayName = listOfNotNull(
-                result.name,
-                result.admin1?.takeIf { it != result.name },
-                result.country
-            ).filter(String::isNotBlank).joinToString(", ")
-            WeatherLocation(
-                displayName = displayName,
-                latitude = result.latitude,
-                longitude = result.longitude,
-                name = result.name,
-                admin1 = result.admin1.orEmpty(),
-                country = result.country.orEmpty()
-            )
+        val networkResults = try {
+            val url = GEOCODING_URL.toHttpUrl().newBuilder()
+                .addQueryParameter("name", trimmed)
+                .addQueryParameter("count", "8")
+                .addQueryParameter("language", "en")
+                .addQueryParameter("format", "json")
+                .build()
+            locationsAdapter.fromJson(execute(url.toString()))?.results.orEmpty().map { result ->
+                val displayName = listOfNotNull(
+                    result.name,
+                    result.admin1?.takeIf { it != result.name },
+                    result.country
+                ).filter(String::isNotBlank).joinToString(", ")
+                WeatherLocation(
+                    displayName = displayName,
+                    latitude = result.latitude,
+                    longitude = result.longitude,
+                    name = result.name,
+                    admin1 = result.admin1.orEmpty(),
+                    country = result.country.orEmpty()
+                )
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (networkResults.isNotEmpty()) return@withContext networkResults
+
+        try {
+            val geocoder = Geocoder(appContext)
+            @Suppress("DEPRECATION")
+            geocoder.getFromLocationName(trimmed, 5).orEmpty().mapNotNull { address ->
+                val name = address.locality ?: address.featureName ?: address.adminArea ?: return@mapNotNull null
+                val displayName = listOfNotNull(name, address.adminArea, address.countryName)
+                    .distinct()
+                    .joinToString(", ")
+                WeatherLocation(
+                    displayName = displayName,
+                    latitude = address.latitude,
+                    longitude = address.longitude,
+                    name = name,
+                    admin1 = address.adminArea.orEmpty(),
+                    country = address.countryName.orEmpty()
+                )
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
@@ -178,7 +219,7 @@ class OpenMeteoWeatherRepository(
             .header("User-Agent", "WearWise-Android")
             .get()
             .build()
-        client.newCall(request).execute().use { response ->
+        okHttpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 val detail = response.body?.string()?.take(240).orEmpty()
                 val explanation = when (response.code) {

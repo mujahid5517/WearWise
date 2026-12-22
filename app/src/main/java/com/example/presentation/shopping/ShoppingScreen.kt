@@ -35,8 +35,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lightbulb
@@ -97,6 +97,16 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
 @Composable
+fun EmptyShopScreen() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkNavyBg)
+            .testTag("shop_screen_empty")
+    )
+}
+
+@Composable
 fun ShoppingScreen(
     viewModel: ShoppingViewModel? = null,
     onNavigateToProfile: () -> Unit = {},
@@ -147,7 +157,7 @@ fun ShoppingScreen(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "YOUR STYLE ASSISTANT",
+                        text = "WEARWISE AI FASHION ASSISTANT",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 1.5.sp,
@@ -173,7 +183,7 @@ fun ShoppingScreen(
             Row {
                 if (viewModel != null) {
                     IconButton(
-                        onClick = { viewModel.clearChat() },
+                        onClick = viewModel::clearChat,
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
@@ -184,18 +194,16 @@ fun ShoppingScreen(
                         )
                     }
                 }
-                if (showCloseButton || viewModel != null) {
-                    IconButton(
-                        onClick = if (showCloseButton) onNavigateBack else onNavigateToProfile,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (showCloseButton) Icons.Default.Close else Icons.Default.Person,
-                            contentDescription = if (showCloseButton) "Close assistant" else "Profile",
-                            tint = TextMuted,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                IconButton(
+                    onClick = if (showCloseButton) onNavigateBack else onNavigateToProfile,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = if (showCloseButton) Icons.Default.Close else Icons.Default.Person,
+                        contentDescription = if (showCloseButton) "Close assistant" else "Profile",
+                        tint = TextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
@@ -440,23 +448,13 @@ private fun LoadingBubble() {
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "Checking your saved wardrobe...",
+                    text = "WearWise AI is preparing a wardrobe response...",
                     color = TextSecondary,
                     fontSize = 13.sp
                 )
             }
         }
     }
-}
-
-@Composable
-fun EmptyShopScreen() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DarkNavyBg)
-            .testTag("shop_screen_empty")
-    )
 }
 
 @Composable

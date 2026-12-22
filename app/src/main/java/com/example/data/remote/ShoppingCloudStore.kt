@@ -14,6 +14,11 @@ class ShoppingCloudStore(
 ) {
     val signedInUid = MutableStateFlow(auth.currentUser?.uid.orEmpty())
 
+    suspend fun sync() {
+        getItems()
+        getBudget()
+    }
+
     fun observeAuthState(listener: () -> Unit) {
         auth.addAuthStateListener {
             signedInUid.value = it.currentUser?.uid.orEmpty()

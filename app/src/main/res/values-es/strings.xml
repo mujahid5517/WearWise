@@ -1,4 +1,6 @@
 <resources>
+    <string name="app_name">WearWise GitHub Preview</string>
+    <string name="tagline">Inteligencia de moda automatizada</string>
     <string name="nav_outfits">Conjuntos</string>
     <string name="nav_closet">Armario</string>
     <string name="nav_avatar">Avatar</string>

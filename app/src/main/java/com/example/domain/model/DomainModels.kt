@@ -2,6 +2,7 @@ package com.example.domain.model
 
 data class UserProfile(
     val id: Long = 1L,
+    val ownerUid: String = "",
     val firstName: String = "",
     val nickname: String = "",
     val email: String = "",
@@ -25,7 +26,9 @@ data class UserProfile(
     val hairColorAnalyzed: String = "",
     val eyeColorAnalyzed: String = "",
     val recommendedColors: List<String> = emptyList(),
+    val recommendedColorHexes: List<String> = emptyList(),
     val colorsToAvoid: List<String> = emptyList(),
+    val colorsToAvoidHexes: List<String> = emptyList(),
     val colorAnalysisRationale: String = "",
     val colorAnalysisPhotoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
@@ -239,10 +242,10 @@ data class WeeklyScheduleItem(
     val occasion: String = "Everyday",
     val reminderEnabled: Boolean = false,
     val reminderTimeMinutes: Int = 480,
-    val activityTimeMinutes: Int = 9 * 60,
     val notes: String = "",
     val wornAtEpochMillis: Long? = null,
-    val ownerUid: String = ""
+    val ownerUid: String = "",
+    val activityTimeMinutes: Int = 9 * 60
 )
 
 data class WearHistory(

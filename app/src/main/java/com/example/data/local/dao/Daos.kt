@@ -16,7 +16,6 @@ import com.example.data.local.entity.ShoppingItemEntity
 import com.example.data.local.entity.ShoppingBudgetEntity
 import com.example.data.local.entity.TripEntity
 import com.example.data.local.entity.OutfitFeedbackEntity
-import com.example.data.local.entity.SyncQueueEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
