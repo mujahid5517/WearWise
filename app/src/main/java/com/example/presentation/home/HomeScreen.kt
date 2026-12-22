@@ -32,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -120,7 +121,7 @@ class HomeViewModel(
     private val _outfitPreviewError = MutableStateFlow<String?>(null)
     val outfitPreviewError: StateFlow<String?> = _outfitPreviewError.asStateFlow()
     private val previewMutex = Mutex()
-    private val attemptedPreviewKeys = mutableSetOf<Long>()
+    private val quotaBlockedPreviewKeys = mutableSetOf<Long>()
     val feedbackHistory: StateFlow<List<OutfitFeedback>> = feedbackRepository.observeFeedback()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val _currentFeedback = MutableStateFlow<OutfitFeedback?>(null)
@@ -177,13 +178,6 @@ class HomeViewModel(
 
     init {
         loadData()
-        viewModelScope.launch {
-            var previousOnline = isOnline.value
-            isOnline.collect { online ->
-                if (online && !previousOnline) _outfit.value?.let { ensureOutfitPreview(it) }
-                previousOnline = online
-            }
-        }
     }
 
     private fun loadData() {
@@ -206,7 +200,7 @@ class HomeViewModel(
                         wardrobeItemId = item.id
                     )
                 }
-                ensureOutfitPreview(cleanRecommendation)
+                loadCachedOutfitPreview(cleanRecommendation)
             }
         }
         viewModelScope.launch {
@@ -221,6 +215,41 @@ class HomeViewModel(
         viewModelScope.launch {
             feedbackRepository.saveFeedback(current, rating, reaction, comment)
             _currentFeedback.value = feedbackRepository.getFeedback(current)
+        }
+    }
+
+    /** Routes planner suggestions through the same preview, feedback and garment pipeline. */
+    fun selectRecommendation(recommendation: Outfit) {
+        if (_outfit.value?.previewCacheKey() == recommendation.previewCacheKey()) return
+        val clean = recommendation.copy(previewImageUri = null, previewImageRes = null)
+        _outfit.value = clean
+        _decomposedSlots.value = clean.items.mapIndexed { index, item ->
+            DecomposedGarmentSlot(
+                id = "wardrobe_${item.id}_$index", name = item.name, role = item.category,
+                spec = listOf(item.subcategory, item.color, item.season).filter { it.isNotBlank() }.joinToString(" · "),
+                imageRes = item.imageRes, imageUri = item.imageUri, imageUrl = item.imageUrl,
+                category = item.category, wardrobeItemId = item.id
+            )
+        }
+        viewModelScope.launch {
+            _currentFeedback.value = feedbackRepository.getFeedback(clean)
+            loadCachedOutfitPreview(clean)
+        }
+    }
+
+    fun wearCurrentRecommendation(onFinished: (String?) -> Unit) {
+        val current = _outfit.value ?: return
+        if (current.items.isEmpty()) {
+            onFinished("Add clothing to your wardrobe before marking a look as worn.")
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                val outfitId = if (current.id > 0L) current.id else outfitRepository.saveOutfit(current)
+                outfitRepository.recordOutfitWorn(outfitId)
+                _outfit.value = current.copy(id = outfitId)
+            }.onSuccess { onFinished(null) }
+                .onFailure { onFinished(it.message ?: "Couldn't record this outfit as worn.") }
         }
     }
 
@@ -241,10 +270,14 @@ class HomeViewModel(
             }
         }
         _decomposedSlots.value = updated
-        _outfit.value = _outfit.value?.copy(
+        val updatedOutfit = _outfit.value?.copy(
             score = 99,
-            items = _outfit.value?.items.orEmpty().filterNot { it.id == oldItemId } + newItem
+            items = _outfit.value?.items.orEmpty().filterNot { it.id == oldItemId } + newItem,
+            previewImageUri = null,
+            previewImageRes = null
         )
+        _outfit.value = updatedOutfit
+        updatedOutfit?.let { changed -> viewModelScope.launch { loadCachedOutfitPreview(changed) } }
     }
 
     fun saveRecommendation(onSaved: () -> Unit) {
@@ -273,7 +306,7 @@ class HomeViewModel(
                             category = item.category, wardrobeItemId = item.id
                         )
                     }
-                    ensureOutfitPreview(suggestion, force = true)
+                    loadCachedOutfitPreview(suggestion)
                 }
                 onFinished(suggestion != null, suggestion?.isAiGenerated == true)
             } catch (_: Exception) {
@@ -286,30 +319,43 @@ class HomeViewModel(
 
     fun retryOutfitPreview() {
         val current = _outfit.value ?: return
-        viewModelScope.launch { ensureOutfitPreview(current, force = true) }
+        viewModelScope.launch { generateAiOutfitPreview(current) }
     }
 
-    private suspend fun ensureOutfitPreview(outfit: Outfit, force: Boolean = false) {
+    /** Reads a successful preview only. This never starts an AI request. */
+    private suspend fun loadCachedOutfitPreview(outfit: Outfit) {
+        val cacheKey = outfit.previewCacheKey()
+        val cached = executeTryOnUseCase.getCachedOutfitPreview(cacheKey)
+        if (cached != null && _outfit.value?.previewCacheKey() == cacheKey) {
+            _outfit.value = _outfit.value?.copy(previewImageUri = cached, previewImageRes = null)
+            _outfitPreviewError.value = null
+        }
+    }
+
+    /** Explicit user action only: generates an AI full-body image or reuses its Room cache. */
+    private suspend fun generateAiOutfitPreview(outfit: Outfit) {
         val cacheKey = outfit.previewCacheKey()
         previewMutex.withLock {
             val cached = executeTryOnUseCase.getCachedOutfitPreview(cacheKey)
-            if (cached != null && (!force || !isOnline.value)) {
+            if (cached != null) {
                 if (_outfit.value?.previewCacheKey() == cacheKey) {
                     _outfit.value = _outfit.value?.copy(previewImageUri = cached, previewImageRes = null)
                 }
                 _outfitPreviewError.value = null
                 return
             }
-            if (!force && cacheKey in attemptedPreviewKeys) return
             if (outfit.items.isEmpty()) {
-                _outfitPreviewError.value = "Add wardrobe items to generate a full-body look."
+                _outfitPreviewError.value = "Add wardrobe items before requesting an AI full-body try-on."
+                return
+            }
+            if (cacheKey in quotaBlockedPreviewKeys) {
+                _outfitPreviewError.value = "AI Try-On is temporarily unavailable because the generation limit has been reached."
                 return
             }
             if (!isOnline.value) {
-                _outfitPreviewError.value = "Connect to the internet to generate a full-body try-on. Saved previews remain available offline."
+                _outfitPreviewError.value = "You're offline. Your wardrobe preview is still available; connect to request an AI try-on."
                 return
             }
-            attemptedPreviewKeys.add(cacheKey)
             _generatingOutfitPreview.value = true
             _outfitPreviewError.value = null
             try {
@@ -323,14 +369,34 @@ class HomeViewModel(
                     _outfit.value = _outfit.value?.copy(previewImageUri = imagePath, previewImageRes = null)
                 }
             } catch (error: Exception) {
-                attemptedPreviewKeys.add(cacheKey)
-                _outfitPreviewError.value = error.message?.takeIf(String::isNotBlank)
-                    ?: "WearWise couldn't create this outfit image. Check the wardrobe photos and try again."
+                if (isQuotaError(error)) quotaBlockedPreviewKeys += cacheKey
+                _outfitPreviewError.value = friendlyTryOnError(error)
             } finally {
                 _generatingOutfitPreview.value = false
             }
         }
     }
+
+    private fun friendlyTryOnError(error: Throwable): String {
+        val detail = tryOnErrorDetail(error)
+        return when {
+            detail.contains("quota") || detail.contains("resource_exhausted") ->
+                "AI Try-On is temporarily unavailable because the generation limit has been reached."
+            detail.contains("rate limit") || detail.contains("http 429") ->
+                "AI Try-On is receiving too many requests. Please wait a moment before trying again."
+            detail.contains("http 401") || detail.contains("http 403") || detail.contains("api key") ->
+                "AI Try-On couldn't authenticate. Check your Gemini API key in Profile."
+            detail.contains("connect") || detail.contains("network") || detail.contains("timeout") || detail.contains("internet") ->
+                "AI Try-On couldn't reach Gemini. Check your connection and try again."
+            else -> "AI Try-On couldn't create this image. Check the wardrobe photos and try again."
+        }
+    }
+
+    private fun isQuotaError(error: Throwable): Boolean =
+        tryOnErrorDetail(error).let { it.contains("quota") || it.contains("resource_exhausted") }
+
+    private fun tryOnErrorDetail(error: Throwable): String =
+        generateSequence(error) { it.cause }.joinToString(" ") { it.message.orEmpty() }.lowercase()
 
     fun shuffleRecommendation() {
         generateAiRecommendation { _, _ -> }
@@ -366,16 +432,31 @@ fun HomeScreen(
     val userName = userProfileState?.firstName?.trim()?.takeIf(String::isNotEmpty) ?: "there"
     val outfit = if (plannerSuggestion != null) {
         val suggestion = plannerSuggestion!!
-        Outfit(
+        val pieceScore = (65 + suggestion.items.size * 8).coerceAtMost(95)
+        val candidate = Outfit(
             title = suggestion.title,
             occasion = suggestion.occasion,
             style = "Weather-ready",
             rationale = suggestion.reason,
             weatherTag = suggestion.conditionSummary,
-            items = suggestion.items
+            items = suggestion.items,
+            score = pieceScore,
+            occasionFitScore = pieceScore,
+            thermalSyncScore = (pieceScore + if (suggestion.conditionSummary.isNotBlank()) 3 else -5).coerceIn(0, 100),
+            colorHarmonyScore = (pieceScore - (suggestion.items.map { it.color.lowercase() }.distinct().size - 2).coerceAtLeast(0) * 4).coerceIn(0, 100),
+            ownerUid = suggestion.items.firstOrNull()?.ownerUid.orEmpty()
+        )
+        // Preserve the asynchronously generated preview while the planner suggestion remains active.
+        candidate.copy(
+            previewImageUri = outfitState
+                ?.takeIf { it.previewCacheKey() == candidate.previewCacheKey() }
+                ?.previewImageUri
         )
     } else {
         outfitState ?: return
+    }
+    LaunchedEffect(plannerSuggestion?.date, plannerSuggestion?.title, plannerSuggestion?.items?.map { it.id }) {
+        if (plannerSuggestion != null) viewModel.selectRecommendation(outfit)
     }
     val currentFeedback by viewModel.currentFeedback.collectAsState()
     var feedbackComment by remember(currentFeedback?.feedbackId, currentFeedback?.comment) { mutableStateOf(currentFeedback?.comment.orEmpty()) }
@@ -532,8 +613,9 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Curated Outfit Card
-            if (plannerSuggestion != null) {
+            // An empty planner selection is an explicit empty state. Every real outfit uses
+            // the complete shared stylist card below.
+            if (plannerSuggestion != null && outfit.items.isEmpty()) {
                 WearWiseCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp)) {
                         val today = java.time.LocalDate.now().toString()
@@ -576,10 +658,13 @@ fun HomeScreen(
                 WearWiseOutfitCard(
                     outfit = outfit,
                     onWearThis = {
-                        Toast.makeText(context, "Look #01 logged as today's ensemble!", Toast.LENGTH_SHORT).show()
+                        viewModel.wearCurrentRecommendation { error ->
+                            Toast.makeText(context, error ?: "Look logged as today's ensemble!", Toast.LENGTH_SHORT).show()
+                        }
                     },
                     onTryAnother = {
-                        viewModel.shuffleRecommendation()
+                        if (plannerSuggestion != null) plannerViewModel.generateAnother()
+                        else viewModel.shuffleRecommendation()
                     },
                     isGeneratingPreview = generatingOutfitPreview,
                     previewError = outfitPreviewError,
@@ -587,7 +672,7 @@ fun HomeScreen(
                 )
             }
 
-            if (plannerSuggestion == null) {
+            if (outfit.items.isNotEmpty()) {
                 Row(modifier = Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     Text("Helpful?", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text(if (currentFeedback?.reaction == "LIKE") "♥ Liked" else "♡ Like", color = if (currentFeedback?.reaction == "LIKE") CoutureAmber else TextPrimary, modifier = Modifier.clickable { viewModel.submitFeedback(reaction = if (currentFeedback?.reaction == "LIKE") null else "LIKE") }.padding(8.dp))
