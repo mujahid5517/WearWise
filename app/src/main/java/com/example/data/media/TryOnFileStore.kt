@@ -142,9 +142,11 @@ class TryOnFileStore(private val context: Context) {
     )
 
     fun encodeForApi(pathOrUri: String): EncodedTryOnImage? {
-        val bitmap = decodeBitmap(pathOrUri) ?: return null
+        val bitmap = decodeBitmapForApi(pathOrUri) ?: return null
         val bytes = ByteArrayOutputStream().use { output ->
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)) return null
+            val encoded = bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
+            bitmap.recycle()
+            if (!encoded) return null
             output.toByteArray()
         }
         if (bytes.isEmpty()) return null
@@ -190,6 +192,30 @@ class TryOnFileStore(private val context: Context) {
         } else {
             BitmapFactory.decodeFile(pathOrUri)
         }
+    }
+
+    /** Decodes only a bounded preview for network calls, avoiding full-resolution batch allocations. */
+    private fun decodeBitmapForApi(pathOrUri: String, maxDimension: Int = 1280): Bitmap? {
+        val uri = Uri.parse(pathOrUri)
+        fun bounds(): BitmapFactory.Options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val options = bounds()
+        if (uri.scheme == "content" || uri.scheme == "file") {
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        } else BitmapFactory.decodeFile(pathOrUri, options)
+        if (options.outWidth <= 0 || options.outHeight <= 0) return null
+        var sample = 1
+        while (options.outWidth / sample > maxDimension || options.outHeight / sample > maxDimension) sample *= 2
+        val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 }
+        val decoded = if (uri.scheme == "content" || uri.scheme == "file") {
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOptions) }
+        } else BitmapFactory.decodeFile(pathOrUri, decodeOptions)
+        if (decoded == null) return null
+        val largest = maxOf(decoded.width, decoded.height)
+        if (largest <= maxDimension) return decoded
+        val scale = maxDimension.toFloat() / largest
+        val resized = Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt(), (decoded.height * scale).toInt(), true)
+        if (resized !== decoded) decoded.recycle()
+        return resized
     }
 
     private fun copyUriToLocal(uri: Uri, fileName: String): String {
