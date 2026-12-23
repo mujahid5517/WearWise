@@ -145,7 +145,11 @@ interface TryOnRepository {
         pose: String,
         lighting: String,
         userPhotoUri: String,
-        garments: List<SelectedTryOnGarment>
+        garments: List<SelectedTryOnGarment>,
+        modelImageRes: Int? = null,
+        modelPresentation: String = "Female",
+        bodyShape: String = "Balanced",
+        background: String = "Studio"
     ): TryOnPreview
 }
 

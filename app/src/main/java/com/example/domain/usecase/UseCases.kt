@@ -95,7 +95,11 @@ class ExecuteTryOnUseCase(
         pose: String,
         lighting: String,
         userPhotoUri: String,
-        garments: List<SelectedTryOnGarment>
+        garments: List<SelectedTryOnGarment>,
+        modelImageRes: Int? = null,
+        modelPresentation: String = "Female",
+        bodyShape: String = "Balanced",
+        background: String = "Studio"
     ): TryOnPreview {
         return tryOnRepository.generateTryOn(
             outfitId,
@@ -103,7 +107,11 @@ class ExecuteTryOnUseCase(
             pose,
             lighting,
             userPhotoUri,
-            garments
+            garments,
+            modelImageRes,
+            modelPresentation,
+            bodyShape,
+            background
         )
     }
 }

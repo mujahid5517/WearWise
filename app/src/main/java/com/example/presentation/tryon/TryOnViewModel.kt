@@ -11,6 +11,7 @@ import com.example.domain.repository.OutfitRepository
 import com.example.domain.usecase.ExecuteTryOnUseCase
 import com.example.domain.usecase.ManageWardrobeUseCase
 import com.example.domain.usecase.UserProfileUseCase
+import com.example.presentation.common.WearWiseDrawables
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +25,8 @@ class TryOnViewModel(
     private val executeTryOnUseCase: ExecuteTryOnUseCase,
     private val manageWardrobeUseCase: ManageWardrobeUseCase,
     private val userProfileUseCase: UserProfileUseCase,
-    private val outfitRepository: OutfitRepository
+    private val outfitRepository: OutfitRepository,
+    private val modelImageRes: Int = WearWiseDrawables.TryOnModel
 ) : ViewModel() {
 
     private val _currentPreview = MutableStateFlow<TryOnPreview?>(null)
@@ -35,6 +37,18 @@ class TryOnViewModel(
 
     private val _userPhotoUri = MutableStateFlow<String?>(null)
     val userPhotoUri: StateFlow<String?> = _userPhotoUri.asStateFlow()
+
+    private val _personSource = MutableStateFlow(PersonSource.MODEL)
+    val personSource: StateFlow<PersonSource> = _personSource.asStateFlow()
+
+    private val _modelPresentation = MutableStateFlow("Female")
+    val modelPresentation: StateFlow<String> = _modelPresentation.asStateFlow()
+
+    private val _bodyShape = MutableStateFlow("Balanced")
+    val bodyShape: StateFlow<String> = _bodyShape.asStateFlow()
+
+    private val _background = MutableStateFlow("Studio")
+    val background: StateFlow<String> = _background.asStateFlow()
 
     private val _fitType = MutableStateFlow("Tailored")
     val fitType: StateFlow<String> = _fitType.asStateFlow()
@@ -66,9 +80,6 @@ class TryOnViewModel(
     private val _photoError = MutableStateFlow<String?>(null)
     val photoError: StateFlow<String?> = _photoError.asStateFlow()
 
-    private val _privacyAccepted = MutableStateFlow(true)
-    val privacyAccepted: StateFlow<Boolean> = _privacyAccepted.asStateFlow()
-
     private var generateJob: Job? = null
 
     init {
@@ -88,6 +99,7 @@ class TryOnViewModel(
         viewModelScope.launch {
             try {
                 _userPhotoUri.value = executeTryOnUseCase.persistPersonPhoto(uri)
+                _personSource.value = PersonSource.PERSONAL_PHOTO
                 _photoError.value = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -103,7 +115,7 @@ class TryOnViewModel(
                 val path = executeTryOnUseCase.persistGarmentPhoto(uri)
                 addGarmentInternal(
                     SelectedTryOnGarment(
-                        slot = category,
+                        slot = garmentSlot(category, ""),
                         name = "Custom $category",
                         category = category,
                         imageUri = path
@@ -138,13 +150,39 @@ class TryOnViewModel(
 
     fun clearUserPhoto() {
         _userPhotoUri.value = null
+        _personSource.value = PersonSource.MODEL
         _photoError.value = null
+    }
+
+    fun useModel() {
+        _personSource.value = PersonSource.MODEL
+    }
+
+    fun usePersonalPhoto() {
+        if (_userPhotoUri.value.isNullOrBlank()) {
+            _photoError.value = "Choose or take a personal photo first."
+            return
+        }
+        _personSource.value = PersonSource.PERSONAL_PHOTO
+        _photoError.value = null
+    }
+
+    fun setModelPresentation(value: String) {
+        _modelPresentation.value = value
+    }
+
+    fun setBodyShape(value: String) {
+        _bodyShape.value = value
+    }
+
+    fun setBackground(value: String) {
+        _background.value = value
     }
 
     fun addGarment(item: ClothingItem) {
         addGarmentInternal(
             SelectedTryOnGarment(
-                slot = item.category,
+                slot = garmentSlot(item.category, item.subcategory),
                 name = item.name,
                 category = item.category,
                 imageRes = item.imageRes,
@@ -158,7 +196,11 @@ class TryOnViewModel(
 
     private fun addGarmentInternal(garment: SelectedTryOnGarment) {
         val selected = _garments.value.toMutableList()
-        selected.removeAll { it.category.equals(garment.category, ignoreCase = true) }
+        selected.removeAll { it.slot == garment.slot }
+        if (selected.size >= MAX_GARMENTS) {
+            _errorMessage.value = "Select up to $MAX_GARMENTS clothing items for one outfit."
+            return
+        }
         selected.add(garment)
         _garments.value = selected
     }
@@ -166,7 +208,7 @@ class TryOnViewModel(
     fun applyOutfit(outfit: Outfit) {
         _garments.value = outfit.items.map { item ->
             SelectedTryOnGarment(
-                slot = item.category,
+                slot = garmentSlot(item.category, item.subcategory),
                 name = item.name,
                 category = item.category,
                 imageRes = item.imageRes,
@@ -180,7 +222,7 @@ class TryOnViewModel(
 
     fun removeGarment(garment: SelectedTryOnGarment) {
         _garments.value = _garments.value.filterNot {
-            it.name == garment.name && it.category == garment.category
+            it.slot == garment.slot && it.name == garment.name
         }
     }
 
@@ -208,8 +250,16 @@ class TryOnViewModel(
                     fitType = _fitType.value,
                     pose = _pose.value,
                     lighting = _lighting.value,
-                    userPhotoUri = _userPhotoUri.value.orEmpty(),
-                    garments = _garments.value
+                    userPhotoUri = if (_personSource.value == PersonSource.PERSONAL_PHOTO) {
+                        _userPhotoUri.value.orEmpty()
+                    } else {
+                        ""
+                    },
+                    garments = _garments.value,
+                    modelImageRes = if (_personSource.value == PersonSource.MODEL) modelImageRes else null,
+                    modelPresentation = _modelPresentation.value,
+                    bodyShape = _bodyShape.value,
+                    background = _background.value
                 )
                 _currentPreview.value = preview
             } catch (cancelled: CancellationException) {
@@ -285,6 +335,10 @@ class TryOnViewModel(
         _currentPreview.value = preview
     }
 
+    fun clearCurrentPreview() {
+        _currentPreview.value = null
+    }
+
     fun deleteHistoryEntry(preview: TryOnPreview) {
         deleteHistoryEntry(preview.id)
     }
@@ -292,8 +346,13 @@ class TryOnViewModel(
     fun deleteHistoryEntry(id: Long) {
         viewModelScope.launch {
             try {
+                val deletedPreview = _currentPreview.value?.takeIf { it.id == id }
                 executeTryOnUseCase.deleteHistoryEntry(id)
                 if (_currentPreview.value?.id == id) _currentPreview.value = null
+                if (deletedPreview?.userPhotoPath == _userPhotoUri.value) {
+                    _userPhotoUri.value = null
+                    _personSource.value = PersonSource.MODEL
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -316,7 +375,30 @@ class TryOnViewModel(
         }
     }
 
-    fun acceptPrivacy() {
-        _privacyAccepted.value = true
+    private fun garmentSlot(category: String, subcategory: String): String {
+        val normalizedCategory = category.trim().lowercase()
+        val normalizedSubcategory = subcategory.trim().lowercase()
+        val detail = normalizedSubcategory.ifBlank { normalizedCategory }
+        val group = when {
+            normalizedCategory.contains("dress") ||
+                normalizedCategory.contains("one-piece") ||
+                normalizedCategory.contains("jumpsuit") -> "one-piece"
+            normalizedCategory.contains("top") -> "top"
+            normalizedCategory.contains("bottom") -> "bottom"
+            normalizedCategory.contains("outerwear") -> "outerwear"
+            normalizedCategory.contains("shoe") -> "shoe"
+            normalizedCategory.contains("accessor") -> "accessory"
+            else -> normalizedCategory.ifBlank { "garment" }
+        }
+        return if (group == "one-piece") group else "$group:$detail"
+    }
+
+    private companion object {
+        const val MAX_GARMENTS = 6
+    }
+
+    enum class PersonSource {
+        MODEL,
+        PERSONAL_PHOTO
     }
 }
