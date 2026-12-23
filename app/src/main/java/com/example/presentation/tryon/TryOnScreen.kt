@@ -301,10 +301,14 @@ fun TryOnScreen(
 
                 if (!errorMessage.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(10.dp))
-                    ErrorBanner(errorMessage!!) {
-                        viewModel.clearError()
-                        viewModel.generateTryOn()
-                    }
+                    ErrorBanner(
+                        message = errorMessage!!,
+                        onRetry = {
+                            viewModel.clearError()
+                            viewModel.generateTryOn()
+                        },
+                        onConfigureKey = onNavigateToProfile
+                    )
                 }
 
                 val generatedPath = preview?.generatedImagePath
@@ -907,7 +911,11 @@ private fun ActionChip(
 }
 
 @Composable
-private fun ErrorBanner(message: String, onRetry: () -> Unit) {
+private fun ErrorBanner(
+    message: String,
+    onRetry: () -> Unit,
+    onConfigureKey: (() -> Unit)? = null
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -917,8 +925,15 @@ private fun ErrorBanner(message: String, onRetry: () -> Unit) {
     ) {
         Text(message, color = TextPrimary, fontSize = 12.sp)
         Spacer(modifier = Modifier.height(6.dp))
-        TextButton(onClick = onRetry) {
-            Text("Retry", color = CoutureEmerald, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (message.contains("Gemini API key", ignoreCase = true) && onConfigureKey != null) {
+                TextButton(onClick = onConfigureKey) {
+                    Text("Configure Key in Profile", color = CoutureAmber, fontWeight = FontWeight.Bold)
+                }
+            }
+            TextButton(onClick = onRetry) {
+                Text("Retry", color = CoutureEmerald, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
