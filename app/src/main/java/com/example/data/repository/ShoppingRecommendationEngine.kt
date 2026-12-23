@@ -19,6 +19,17 @@ internal object ShoppingRecommendationEngine {
         focusCategory: String?,
         feedback: Map<String, List<Pair<String, Int>>>
     ): ShoppingAnalysis {
+        val existingCategories = wardrobe.map { it.category.trim() }
+            .filter(String::isNotEmpty)
+        val requested = focusCategory?.trim()?.takeIf(String::isNotEmpty)
+        val categories = if (requested != null) listOf(requested) else wardrobeCategories
+        val missing = categories.filter { category ->
+            existingCategories.none { it.equals(category, ignoreCase = true) }
+        }
+        val style = profile?.stylePreferences?.firstOrNull().orEmpty().ifBlank { "Versatile" }
+        val color = profile?.favoriteColors?.firstOrNull().orEmpty().ifBlank { "Versatile neutral" }
+        val perCategoryBudget = if (missing.isEmpty()) 0.0 else budget.coerceAtLeast(0.0) / missing.size
+        val recommendations = missing.take(if (wardrobe.isEmpty()) 4 else 3).map { category ->
         val counts = wardrobe.groupingBy { normalizeCategory(it.category) }.eachCount()
         val focus = focusCategory?.takeUnless { it.isBlank() || it.equals("All", true) }?.let(::normalizeCategory)
         val missingCategories = targetCategories.filter { (counts[it] ?: 0) == 0 }

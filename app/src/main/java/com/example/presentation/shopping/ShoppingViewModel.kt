@@ -15,6 +15,7 @@ import com.example.domain.repository.ShoppingRepository
 import com.example.domain.usecase.GetWeatherUseCase
 import com.example.domain.usecase.ManageWardrobeUseCase
 import com.example.domain.usecase.UserProfileUseCase
+import com.example.data.local.ApiKeyManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,6 +25,32 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+enum class DemoWardrobeScenario(
+    val label: String,
+    val items: List<ClothingItem>
+) {
+    EMPTY("Empty demo closet", emptyList()),
+    STARTER(
+        "Starter demo closet",
+        listOf(
+            ClothingItem(id = -1, name = "White Oxford Shirt", category = "Tops", color = "White", style = "Classic", formality = "Smart Casual"),
+            ClothingItem(id = -2, name = "Dark Indigo Jeans", category = "Bottoms", color = "Indigo", style = "Casual", formality = "Casual"),
+            ClothingItem(id = -3, name = "Neutral Leather Sneakers", category = "Shoes", color = "White", style = "Minimal", formality = "Casual")
+        )
+    ),
+    COMPLETE(
+        "Complete demo closet",
+        listOf(
+            ClothingItem(id = -11, name = "White Oxford Shirt", category = "Tops", color = "White", style = "Classic", formality = "Smart Casual"),
+            ClothingItem(id = -12, name = "Navy Knit Top", category = "Tops", color = "Navy", style = "Minimal", formality = "Smart Casual"),
+            ClothingItem(id = -13, name = "Dark Indigo Jeans", category = "Bottoms", color = "Indigo", style = "Casual", formality = "Casual"),
+            ClothingItem(id = -14, name = "Olive Blazer", category = "Outerwear", color = "Olive", style = "Tailored", formality = "Formal"),
+            ClothingItem(id = -15, name = "Neutral Leather Sneakers", category = "Shoes", color = "White", style = "Minimal", formality = "Casual"),
+            ClothingItem(id = -16, name = "Brown Leather Belt", category = "Accessories", color = "Brown", style = "Classic", formality = "Smart Casual")
+        )
+    )
+}
 
 data class ShoppingUiState(
     val messages: List<ShoppingChatMessage> = listOf(
@@ -39,6 +66,7 @@ data class ShoppingUiState(
     val budget: Double = 0.0,
     val currency: String = "USD",
     val wardrobeCount: Int = 0,
+    val demoWardrobeScenario: DemoWardrobeScenario? = null,
     val profileName: String = "",
     val weatherDescription: String? = null,
     val lastFailedMessage: String? = null,
@@ -52,7 +80,8 @@ class ShoppingViewModel(
     private val manageWardrobeUseCase: ManageWardrobeUseCase? = null,
     private val userProfileUseCase: UserProfileUseCase? = null,
     private val getWeatherUseCase: GetWeatherUseCase? = null,
-    private val feedbackRepository: OutfitFeedbackRepository? = null
+    private val feedbackRepository: OutfitFeedbackRepository? = null,
+    private val apiKeyManager: ApiKeyManager? = null
 ) : ViewModel() {
 
     val shoppingItems: StateFlow<List<ShoppingItem>> = shoppingRepository
@@ -64,6 +93,9 @@ class ShoppingViewModel(
         ?.observePurchaseHistory()
         ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
         ?: MutableStateFlow(emptyList())
+
+    private val _groqApiKey = MutableStateFlow(apiKeyManager?.getGroqApiKey())
+    val groqApiKey: StateFlow<String?> = _groqApiKey.asStateFlow()
 
     private val _uiState = MutableStateFlow(ShoppingUiState())
     val uiState: StateFlow<ShoppingUiState> = _uiState.asStateFlow()
@@ -102,6 +134,25 @@ class ShoppingViewModel(
     }
 
     private fun loadWardrobeAndProfile() {
+        val wardrobeFlow = manageWardrobeUseCase?.getAllItems()
+        val profileFlow = userProfileUseCase?.getProfile()
+
+        if (wardrobeFlow != null && profileFlow != null) {
+            viewModelScope.launch {
+                combine(wardrobeFlow, profileFlow) { wardrobe, profile ->
+                    _wardrobeItems.value = wardrobe
+                    _userProfile.value = profile
+                    val name = profile?.nickname?.ifBlank { profile.firstName }?.takeIf { it.isNotBlank() } ?: "User"
+                    _uiState.value.copy(
+                        wardrobeCount = _uiState.value.demoWardrobeScenario?.items?.size ?: wardrobe.size,
+                        profileName = name
+                    )
+                }.catch {
+                    emit(_uiState.value)
+                }.collect { newState ->
+                    _uiState.value = newState
+                    refreshRecommendations()
+                }
         val wardrobeFlow = manageWardrobeUseCase?.getAllItems() ?: return
         val profileFlow = userProfileUseCase?.getProfile() ?: return
         viewModelScope.launch {
@@ -142,6 +193,24 @@ class ShoppingViewModel(
         refreshRecommendations()
     }
 
+    fun selectDemoWardrobe(scenario: DemoWardrobeScenario?) {
+        val message = scenario?.let {
+            "Loaded ${it.label}. Demo clothes are only used in this assistant and are not saved to your closet."
+        } ?: "Switched back to your real saved closet."
+
+        _uiState.value = _uiState.value.copy(
+            demoWardrobeScenario = scenario,
+            wardrobeCount = scenario?.items?.size ?: _wardrobeItems.value.size,
+            messages = _uiState.value.messages + ShoppingChatMessage(text = message, isUser = false),
+            errorMessage = null,
+            lastFailedMessage = null
+        )
+        refreshRecommendations()
+    }
+
+    private fun activeWardrobeItems(): List<ClothingItem> =
+        _uiState.value.demoWardrobeScenario?.items ?: _wardrobeItems.value
+
     fun selectFocusCategory(category: String?) {
         _uiState.value = _uiState.value.copy(focusCategory = category)
         refreshRecommendations()
@@ -160,6 +229,11 @@ class ShoppingViewModel(
             return
         }
 
+        val assistantWardrobe = activeWardrobeItems()
+        val userMsg = ShoppingChatMessage(text = trimmed, isUser = true)
+        val currentMessages = _uiState.value.messages + userMsg
+
+        _uiState.value = _uiState.value.copy(
         val beforeSend = _uiState.value
         val currentMessages = beforeSend.messages + ShoppingChatMessage(question, isUser = true)
         _uiState.value = beforeSend.copy(
@@ -174,7 +248,7 @@ class ShoppingViewModel(
                 val response = repository.chat(
                     question = question,
                     history = history,
-                    wardrobe = _wardrobeItems.value,
+                    wardrobe = assistantWardrobe,
                     profile = _userProfile.value,
                     budget = _uiState.value.budget,
                     currency = _uiState.value.currency,
@@ -196,6 +270,18 @@ class ShoppingViewModel(
                 )
             }
         }
+    }
+
+    fun saveGroqApiKey(key: String) {
+        val cleanKey = key.trim()
+        if (cleanKey.isBlank()) return
+        apiKeyManager?.saveGroqApiKey(cleanKey)
+        _groqApiKey.value = cleanKey
+    }
+
+    fun clearGroqApiKey() {
+        apiKeyManager?.clearGroqApiKey()
+        _groqApiKey.value = null
     }
 
     fun retryLastMessage() {
@@ -281,7 +367,7 @@ class ShoppingViewModel(
             }
             val analysis = try {
                 repository.analyzeWardrobe(
-                    wardrobe = _wardrobeItems.value,
+                    wardrobe = activeWardrobeItems(),
                     profile = _userProfile.value,
                     budget = remainingBudget,
                     currency = state.currency,

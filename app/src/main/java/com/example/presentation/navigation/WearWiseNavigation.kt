@@ -213,6 +213,14 @@ private fun WearWiseNavigationGraph(
         }
     }
     val shoppingViewModel = remember(viewModelStore) {
+        ShoppingViewModel(
+            container.shoppingRepository,
+            container.manageWardrobeUseCase,
+            container.userProfileUseCase,
+            container.getWeatherUseCase,
+            container.outfitFeedbackRepository,
+            container.apiKeyManager
+        ).also { viewModelStore.put("shopping", it) }
         viewModelStore.getOrCreate("shopping") {
             ShoppingViewModel(
                 container.shoppingRepository,
@@ -409,7 +417,8 @@ private fun WearWiseNavigationGraph(
                         viewModel = shoppingViewModel,
                         onNavigateToProfile = { navController.navigate(Screen.Profile.route) },
                         showCloseButton = true,
-                        onNavigateBack = { navController.popBackStack() }
+                        onNavigateBack = { navController.popBackStack() },
+                        onVisualizeOutfit = { navController.navigate(Screen.Avatar.route) }
                     )
                 }
                 composable(Screen.ColorAnalysis.route) {
