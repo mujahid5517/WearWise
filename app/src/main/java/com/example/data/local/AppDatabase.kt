@@ -38,6 +38,7 @@ import com.example.data.local.entity.OutfitFeedbackEntity
  *  2 → 3: Try-on saved looks and garment summary columns.
  * 18 → 19: Planner activity time for time-specific weather forecasts.
  * 19 → 20: Shopping quantity, purchase tracking, soft deletes, and budgets.
+ * 22 → 23: Repair weekly schedule activity-time default schema.
  */
 @Database(
     entities = [
@@ -54,7 +55,7 @@ import com.example.data.local.entity.OutfitFeedbackEntity
         TripEntity::class,
         OutfitFeedbackEntity::class
     ],
-    version = 22,
+    version = 23,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -413,28 +414,158 @@ abstract class AppDatabase : RoomDatabase() {
                 }.contains(column)
             }
 
+        private fun getColumnDefaultValue(db: SupportSQLiteDatabase, table: String, column: String): String? =
+            db.query("PRAGMA table_info(`$table`)").use { cursor ->
+                val nameIndex = cursor.getColumnIndex("name")
+                val dfltIndex = cursor.getColumnIndex("dflt_value")
+                if (nameIndex >= 0 && dfltIndex >= 0) {
+                    while (cursor.moveToNext()) {
+                        if (cursor.getString(nameIndex) == column) {
+                            return cursor.getString(dfltIndex)
+                        }
+                    }
+                }
+                null
+            }
+
+        private fun repairClothingItemsCollection(db: SupportSQLiteDatabase) {
+            val dflt = getColumnDefaultValue(db, "clothing_items", "collection")
+            if (dflt != "'Men'") {
+                val hasCollectionColumn = dflt != null
+                val selectCollection = if (hasCollectionColumn) "COALESCE(collection, 'Men')" else "'Men'"
+                db.execSQL(
+                    """
+                    CREATE TABLE clothing_items_new (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        userId INTEGER NOT NULL,
+                        name TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        color TEXT NOT NULL,
+                        style TEXT NOT NULL,
+                        season TEXT NOT NULL,
+                        formality TEXT NOT NULL,
+                        formalityScore INTEGER NOT NULL,
+                        fabric TEXT NOT NULL,
+                        isFavorite INTEGER NOT NULL,
+                        imageRes INTEGER,
+                        imageUri TEXT,
+                        wearCount INTEGER NOT NULL,
+                        lastWornDate TEXT,
+                        createdAt INTEGER NOT NULL,
+                        subcategory TEXT NOT NULL,
+                        brand TEXT NOT NULL,
+                        size TEXT NOT NULL,
+                        occasion TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        remoteId TEXT,
+                        imageStoragePath TEXT,
+                        updatedAt INTEGER NOT NULL,
+                        imageUrl TEXT,
+                        pattern TEXT NOT NULL,
+                        ownerUid TEXT NOT NULL,
+                        catalogAssetName TEXT,
+                        collection TEXT NOT NULL DEFAULT 'Men'
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO clothing_items_new (
+                        id, userId, name, category, color, style, season, formality,
+                        formalityScore, fabric, isFavorite, imageRes, imageUri, wearCount,
+                        lastWornDate, createdAt, subcategory, brand, size, occasion,
+                        description, remoteId, imageStoragePath, updatedAt, imageUrl,
+                        pattern, ownerUid, catalogAssetName, collection
+                    )
+                    SELECT
+                        id, userId, name, category, color, style, season, formality,
+                        formalityScore, fabric, isFavorite, imageRes, imageUri, wearCount,
+                        lastWornDate, createdAt, subcategory, brand, size, occasion,
+                        description, remoteId, imageStoragePath, updatedAt, imageUrl,
+                        pattern, ownerUid, catalogAssetName, $selectCollection
+                    FROM clothing_items
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE clothing_items")
+                db.execSQL("ALTER TABLE clothing_items_new RENAME TO clothing_items")
+            }
+        }
+
+        /**
+         * Repairs version-22 databases created before activityTimeMinutes had its Room-required
+         * database default. SQLite cannot alter a column default in place, so rebuild the table
+         * while explicitly copying every stored value (including ids and nullable columns).
+         */
+        private fun repairWeeklySchedulesActivityTimeDefault(db: SupportSQLiteDatabase) {
+            if (getColumnDefaultValue(db, "weekly_schedules", "activityTimeMinutes") == "540") return
+
+            db.execSQL(
+                """
+                CREATE TABLE weekly_schedules_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    dayOfWeek TEXT NOT NULL,
+                    dateDay INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    weatherForecast TEXT NOT NULL,
+                    formalityBadge TEXT NOT NULL,
+                    outfitTitle TEXT NOT NULL,
+                    outfitSubtitle TEXT NOT NULL,
+                    outfitImageRes INTEGER,
+                    isToday INTEGER NOT NULL,
+                    isWorn INTEGER NOT NULL,
+                    isUnscheduled INTEGER NOT NULL,
+                    dateIso TEXT NOT NULL,
+                    outfitId INTEGER,
+                    occasion TEXT NOT NULL,
+                    reminderEnabled INTEGER NOT NULL,
+                    reminderTimeMinutes INTEGER NOT NULL,
+                    activityTimeMinutes INTEGER NOT NULL DEFAULT 540,
+                    notes TEXT NOT NULL,
+                    wornAtEpochMillis INTEGER,
+                    ownerUid TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO weekly_schedules_new (
+                    id, dayOfWeek, dateDay, title, weatherForecast, formalityBadge,
+                    outfitTitle, outfitSubtitle, outfitImageRes, isToday, isWorn,
+                    isUnscheduled, dateIso, outfitId, occasion, reminderEnabled,
+                    reminderTimeMinutes, activityTimeMinutes, notes, wornAtEpochMillis, ownerUid
+                )
+                SELECT
+                    id, dayOfWeek, dateDay, title, weatherForecast, formalityBadge,
+                    outfitTitle, outfitSubtitle, outfitImageRes, isToday, isWorn,
+                    isUnscheduled, dateIso, outfitId, occasion, reminderEnabled,
+                    reminderTimeMinutes, activityTimeMinutes, notes, wornAtEpochMillis, ownerUid
+                FROM weekly_schedules
+                """.trimIndent()
+            )
+            db.execSQL("DROP TABLE weekly_schedules")
+            db.execSQL("ALTER TABLE weekly_schedules_new RENAME TO weekly_schedules")
+        }
+
         /**
          * Repairs version-21 databases created by either branch. Each operation checks the live
          * schema first, so databases that already contain a field are left unchanged.
          */
         private val MIGRATION_21_22 = object : Migration(21, 22) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                val hasCollectionColumn = db.query("PRAGMA table_info(clothing_items)").use { cursor ->
-                    val nameIndex = cursor.getColumnIndex("name")
-                    var found = false
-                    if (nameIndex >= 0) {
-                        while (cursor.moveToNext()) {
-                            if (cursor.getString(nameIndex) == "collection") {
-                                found = true
-                                break
-                            }
-                        }
-                    }
-                    found
+                repairClothingItemsCollection(db)
+                if (!hasProfileColumn(db, "recommendedColorHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN recommendedColorHexes TEXT NOT NULL DEFAULT ''")
                 }
-                if (!hasCollectionColumn) {
-                    db.execSQL("ALTER TABLE clothing_items ADD COLUMN collection TEXT NOT NULL DEFAULT 'Men'")
+                if (!hasProfileColumn(db, "colorsToAvoidHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN colorsToAvoidHexes TEXT NOT NULL DEFAULT ''")
                 }
+            }
+        }
+
+        private val MIGRATION_22_23 = object : Migration(22, 23) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                repairClothingItemsCollection(db)
+                repairWeeklySchedulesActivityTimeDefault(db)
                 if (!hasProfileColumn(db, "recommendedColorHexes")) {
                     db.execSQL("ALTER TABLE user_profiles ADD COLUMN recommendedColorHexes TEXT NOT NULL DEFAULT ''")
                 }
@@ -465,7 +596,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_18_19,
             MIGRATION_19_20,
             MIGRATION_20_21,
-            MIGRATION_21_22
+            MIGRATION_21_22,
+            MIGRATION_22_23
         )
 
         fun getInstance(context: Context): AppDatabase {

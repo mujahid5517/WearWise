@@ -32,25 +32,6 @@ internal object ShoppingRecommendationEngine {
                 feedback["likedColors"].orEmpty().sortedByDescending { it.second }.map { it.first }
             )
             .filter(String::isNotBlank)
-        val categoryCounts = wardrobe.groupingBy { normalizeCategory(it.category) }.eachCount()
-        val wardrobeSummary = categoryCounts.entries
-            .sortedByDescending { it.value }
-            .joinToString { "${it.value} ${it.key}" }
-            .ifBlank { "0 items" }
-
-        val duplicateNotes = mutableListOf<String>()
-        val groupedDuplicates = wardrobe.groupBy {
-            "${it.category.trim().lowercase()}_${it.color.trim().lowercase()}_${it.style.trim().lowercase()}"
-        }
-        groupedDuplicates.forEach { (_, items) ->
-            if (items.size > 1) {
-                val first = items.first()
-                duplicateNotes.add("Multiple (${items.size}) similar ${first.color} ${first.category} (${first.style}) items found.")
-            }
-        }
-
-        val preferredColors = (profile?.recommendedColors.orEmpty() + profile?.favoriteColors.orEmpty())
-            .filter { it.isNotBlank() }
             .distinct()
         val avoidedColors = (
             profile?.colorsToAvoid.orEmpty() +
