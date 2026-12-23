@@ -99,7 +99,8 @@ class AppContainer(context: Context) {
     val shoppingRepository: ShoppingRepository = ShoppingRepositoryImpl(
         database = database,
         cloudStore = shoppingCloudStore,
-        connectivity = connectivityMonitor.isOnline
+        connectivity = connectivityMonitor.isOnline,
+        apiKeyManager = apiKeyManager
     )
     val tryOnFileStore = TryOnFileStore(context)
     val tryOnImageProvider = GeminiVirtualTryOnProvider()

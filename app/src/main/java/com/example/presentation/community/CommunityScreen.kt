@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -156,10 +157,10 @@ fun CommunityScreen(
                                     AsyncImage(
                                         model = uri,
                                         contentDescription = "Selected community photo",
-                                        contentScale = ContentScale.Crop,
+                                        contentScale = ContentScale.Fit,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(210.dp)
+                                            .heightIn(max = 280.dp)
                                             .clip(RoundedCornerShape(14.dp))
                                     )
                                 }
@@ -369,8 +370,8 @@ private fun CommunityPostCard(
             AsyncImage(
                 model = post.imageUrl,
                 contentDescription = "Look shared by ${post.authorName}",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().height(330.dp).background(CardBorder)
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).background(CardBorder)
             )
             Text(post.caption, color = TextPrimary, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
             Row(

@@ -1,6 +1,8 @@
 package com.example.data.repository
 
+import com.example.data.local.ApiKeyManager
 import com.example.data.local.AppDatabase
+import com.example.data.remote.GroqChatClient
 import com.example.data.mapper.toDomain
 import com.example.data.mapper.toEntity
 import com.example.data.remote.ShoppingCloudStore
@@ -33,7 +35,8 @@ import kotlin.math.min
 class ShoppingRepositoryImpl(
     private val database: AppDatabase,
     private val cloudStore: ShoppingCloudStore,
-    private val connectivity: Flow<Boolean>
+    private val connectivity: Flow<Boolean>,
+    private val apiKeyManager: ApiKeyManager? = null
 ) : ShoppingRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _syncMessage = MutableStateFlow<String?>(null)
@@ -147,9 +150,28 @@ class ShoppingRepositoryImpl(
                         recommendation.category.contains(saved.category, true))
             }
         }
+        apiKeyManager?.getGroqApiKey()?.takeIf { it.isNotBlank() }?.let { key ->
+            val prompt = buildString {
+                appendLine("Question: $question")
+                appendLine("Occasion: $occasion; weather: ${weather ?: "not available"}; budget: $currency ${"%.2f".format(java.util.Locale.US, remainingBudget)}.")
+                profile?.let { user ->
+                    appendLine("Style: ${user.stylePreferences.joinToString().ifBlank { "not set" }}.")
+                    appendLine("Favorite colors: ${user.favoriteColors.joinToString().ifBlank { "not set" }}.")
+                    appendLine("Avoid: ${user.avoidedColors.joinToString().ifBlank { "not set" }}.")
+                    appendLine("Color season: ${user.colorSeason}.")
+                }
+                appendLine("Closet (${wardrobe.size} items):")
+                wardrobe.take(60).forEach { item ->
+                    appendLine("- ${item.name}; ${item.category}/${item.subcategory}; ${item.color}; ${item.style}; ${item.occasion}.")
+                }
+                if (history.isNotEmpty()) {
+                    appendLine("Recent chat:")
+                    history.takeLast(10).forEach { message -> appendLine("${if (message.isUser) "User" else "Assistant"}: ${message.text.take(1200)}") }
+                }
+            }
+            return GroqChatClient.generate(key, prompt)
+        }
         return when {
-            wardrobe.isEmpty() ->
-                "I can make local recommendations from your closet, but it is empty right now. Add wardrobe items for personalized gap suggestions. No live store catalog or purchase links are connected."
             question.contains("budget", true) ->
                 if (budget > 0) "Your configured shopping budget is $currency ${"%.2f".format(java.util.Locale.US, budget)}. Recommendations use this as a planning limit, not a product price; recorded purchases are tracked separately."
                 else "You have not configured a shopping budget yet. Set one to get budget-aware wardrobe gap suggestions; purchases are tracked separately."
@@ -159,15 +181,54 @@ class ShoppingRepositoryImpl(
                 "Your closet has ${wardrobe.size} saved items across $wardrobeSummary. Outfit feedback is used by the wardrobe recommendations when available."
             question.contains("buy", true) || question.contains("next", true) ||
                 question.contains("missing", true) || question.contains("gap", true) ||
-                question.contains("recommend", true) ->
+                question.contains("recommend", true) -> {
                 if (availableRecommendations.isEmpty()) {
-                    "Your saved wardrobe and shopping list have no unaddressed category gap to recommend for $occasion. I won't invent a product; you can add a specific category to explore."
+                    if (wardrobe.isEmpty()) {
+                        "Your closet is empty, and the starter categories are already on your shopping list. Add the pieces you own and I can compare your closet against that list."
+                    } else {
+                        "Your saved wardrobe and shopping list have no unaddressed category gap for $occasion. I won't invent a product; you can add a category to explore."
+                    }
                 } else {
-                    val suggestion = availableRecommendations.first()
-                    "Based on your $wardrobeSummary, consider filling your ${suggestion.category} wardrobe gap for $occasion. ${suggestion.why} " +
-                        (if (suggestion.budgetTarget > 0) "Planning target: $currency ${"%.2f".format(java.util.Locale.US, suggestion.budgetTarget)}; this is not a product price. " else "") +
-                        "This is a category suggestion, not a verified store product."
+                    val occasionLabel = when (occasion.lowercase()) {
+                        "everyday" -> "everyday wear"
+                        "work" -> "work"
+                        "formal" -> "formal occasions"
+                        "party" -> "a party"
+                        "date night" -> "date night"
+                        "travel" -> "travel"
+                        else -> occasion
+                    }
+                    val ideas = availableRecommendations.joinToString(separator = "\n") { recommendation ->
+                        val example = when (recommendation.category.lowercase()) {
+                            "tops" -> "a versatile shirt, T-shirt or knit top"
+                            "bottoms" -> "well-fitting trousers or jeans"
+                            "outerwear" -> "a layer such as a cardigan, blazer or light jacket"
+                            "shoes" -> "comfortable shoes suited to $occasionLabel"
+                            "accessories" -> "a useful everyday accessory, such as a belt or bag"
+                            else -> recommendation.name
+                        }
+                        "• ${recommendation.category}: $example"
+                    }
+                    val styleNote = profileStyle.firstOrNull()?.let {
+                        " Your profile leans toward $it style."
+                    }.orEmpty()
+                    val color = profile?.favoriteColors?.firstOrNull()?.takeIf { it.isNotBlank() }
+                        ?: profile?.recommendedColors?.firstOrNull()?.takeIf { it.isNotBlank() }
+                    val colorNote = color?.let { " You could use $it as an accent color." }.orEmpty()
+
+                    if (wardrobe.isEmpty()) {
+                        "Your closet is empty, so I can't compare against clothes you already own yet. For $occasionLabel, consider:\n$ideas\n\nAdd your existing clothes to the closet and I'll identify the actual gaps. I can suggest categories, but no live store catalog or purchase links are connected."
+                    } else {
+                        val budgetNote = availableRecommendations
+                            .filter { it.budgetTarget > 0 }
+                            .joinToString { "${it.category}: $currency ${"%.2f".format(java.util.Locale.US, it.budgetTarget)} planning target" }
+                            .takeIf { it.isNotBlank() }
+                            ?.let { " Budget planning targets (not store prices): $it." }
+                            .orEmpty()
+                        "Based on your $wardrobeSummary, these are the main category gaps for $occasion:\n$ideas$styleNote$colorNote$budgetNote\n\nThese are category suggestions, not specific verified products."
+                    }
                 }
+            }
             question.contains("outfit", true) ->
                 "You have ${wardrobe.size} saved items across $wardrobeSummary. I can use your selected $occasion occasion" +
                     (profileStyle.firstOrNull()?.let { " and ${profileStyle.joinToString()} style preferences" } ?: "") +

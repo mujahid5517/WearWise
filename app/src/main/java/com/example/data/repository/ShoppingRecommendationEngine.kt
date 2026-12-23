@@ -29,7 +29,7 @@ internal object ShoppingRecommendationEngine {
         val style = profile?.stylePreferences?.firstOrNull().orEmpty().ifBlank { "Versatile" }
         val color = profile?.favoriteColors?.firstOrNull().orEmpty().ifBlank { "Versatile neutral" }
         val perCategoryBudget = if (missing.isEmpty()) 0.0 else budget.coerceAtLeast(0.0) / missing.size
-        val recommendations = missing.take(3).map { category ->
+        val recommendations = missing.take(if (wardrobe.isEmpty()) 4 else 3).map { category ->
             ShoppingRecommendation(
                 name = "$category wardrobe staple",
                 category = category,

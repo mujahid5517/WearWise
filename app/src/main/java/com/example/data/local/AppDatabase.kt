@@ -38,6 +38,7 @@ import com.example.data.local.entity.OutfitFeedbackEntity
  *  2 → 3: Try-on saved looks and garment summary columns.
  * 18 → 19: Planner activity time for time-specific weather forecasts.
  * 19 → 20: Shopping quantity, purchase tracking, soft deletes, and budgets.
+ * 22 → 23: Normalize the planner activity-time default while preserving schedule rows.
  */
 @Database(
     entities = [
@@ -54,8 +55,8 @@ import com.example.data.local.entity.OutfitFeedbackEntity
         TripEntity::class,
         OutfitFeedbackEntity::class
     ],
-    version = 20,
-    exportSchema = false
+    version = 23,
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun userProfileDao(): UserProfileDao
@@ -253,11 +254,27 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         private val MIGRATION_15_16 = object : Migration(15, 16) {
-            override fun migrate(db: SupportSQLiteDatabase) {}
+            override fun migrate(db: SupportSQLiteDatabase) {
+                if (!hasProfileColumn(db, "recommendedColorHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN recommendedColorHexes TEXT NOT NULL DEFAULT ''")
+                }
+                if (!hasProfileColumn(db, "colorsToAvoidHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN colorsToAvoidHexes TEXT NOT NULL DEFAULT ''")
+                }
+            }
         }
 
         private val MIGRATION_16_17 = object : Migration(16, 17) {
             override fun migrate(db: SupportSQLiteDatabase) {
+                // Some version-16 installs predate the personal-color hex migration. Add
+                // only missing fields so values already stored by 15 -> 16 remain intact.
+                if (!hasProfileColumn(db, "recommendedColorHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN recommendedColorHexes TEXT NOT NULL DEFAULT ''")
+                }
+                if (!hasProfileColumn(db, "colorsToAvoidHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN colorsToAvoidHexes TEXT NOT NULL DEFAULT ''")
+                }
+
                 db.execSQL(
                     """
                     CREATE TABLE user_profiles_new (
@@ -285,7 +302,9 @@ abstract class AppDatabase : RoomDatabase() {
                         hairColorAnalyzed TEXT NOT NULL,
                         eyeColorAnalyzed TEXT NOT NULL,
                         recommendedColors TEXT NOT NULL,
+                        recommendedColorHexes TEXT NOT NULL DEFAULT '',
                         colorsToAvoid TEXT NOT NULL,
+                        colorsToAvoidHexes TEXT NOT NULL DEFAULT '',
                         colorAnalysisRationale TEXT NOT NULL,
                         colorAnalysisPhotoPath TEXT,
                         createdAt INTEGER NOT NULL,
@@ -302,8 +321,9 @@ abstract class AppDatabase : RoomDatabase() {
                         favoriteColors, avoidedColors, commonOccasions, climate,
                         silhouetteArchetype, profileImage, profileImageRes, colorSeason,
                         skinUndertone, hairColorAnalyzed, eyeColorAnalyzed,
-                        recommendedColors, colorsToAvoid, colorAnalysisRationale,
-                        colorAnalysisPhotoPath, createdAt, updatedAt
+                        recommendedColors, recommendedColorHexes, colorsToAvoid,
+                        colorsToAvoidHexes, colorAnalysisRationale, colorAnalysisPhotoPath,
+                        createdAt, updatedAt
                     )
                     SELECT
                         id, '', firstName, nickname, email, ageRange, gender,
@@ -311,8 +331,9 @@ abstract class AppDatabase : RoomDatabase() {
                         favoriteColors, avoidedColors, commonOccasions, climate,
                         silhouetteArchetype, profileImage, profileImageRes, colorSeason,
                         skinUndertone, hairColorAnalyzed, eyeColorAnalyzed,
-                        recommendedColors, colorsToAvoid, colorAnalysisRationale,
-                        colorAnalysisPhotoPath, createdAt, updatedAt
+                        recommendedColors, recommendedColorHexes, colorsToAvoid,
+                        colorsToAvoidHexes, colorAnalysisRationale, colorAnalysisPhotoPath,
+                        createdAt, updatedAt
                     FROM user_profiles
                     """.trimIndent()
                 )
@@ -323,17 +344,37 @@ abstract class AppDatabase : RoomDatabase() {
 
         private val MIGRATION_17_18 = object : Migration(17, 18) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("UPDATE user_profiles SET email = '' WHERE email = 'yared@institution.edu'")
-                db.execSQL("UPDATE user_profiles SET country = '' WHERE country = 'United States'")
-                db.execSQL("UPDATE user_profiles SET region = '' WHERE region = 'Cambridge, MA'")
-                db.execSQL("UPDATE user_profiles SET profession = '' WHERE profession = 'Academic & Research'")
-                db.execSQL("UPDATE user_profiles SET dressEnvironment = '' WHERE dressEnvironment = 'University / Research'")
-                db.execSQL("UPDATE user_profiles SET stylePreferences = '' WHERE stylePreferences = 'Smart Casual'")
-                db.execSQL("UPDATE user_profiles SET favoriteColors = '' WHERE favoriteColors = 'Deep Navy,Charcoal'")
-                db.execSQL("UPDATE user_profiles SET avoidedColors = '' WHERE avoidedColors = 'Neon Yellow'")
-                db.execSQL("UPDATE user_profiles SET commonOccasions = '' WHERE commonOccasions = 'Work,Everyday'")
-                db.execSQL("UPDATE user_profiles SET climate = '' WHERE climate = 'Temperate'")
-                db.execSQL("UPDATE user_profiles SET silhouetteArchetype = '' WHERE silhouetteArchetype = 'Athletic Lean'")
+                // Clear only the complete legacy demo profile. Matching common values
+                // independently could erase legitimate profile data.
+                db.execSQL(
+                    """
+                    UPDATE user_profiles
+                    SET email = '',
+                        country = '',
+                        region = '',
+                        profession = '',
+                        dressEnvironment = '',
+                        stylePreferences = '',
+                        favoriteColors = '',
+                        avoidedColors = '',
+                        commonOccasions = '',
+                        climate = '',
+                        silhouetteArchetype = ''
+                    WHERE id = 1
+                      AND ownerUid = ''
+                      AND email = 'yared@institution.edu'
+                      AND country = 'United States'
+                      AND region = 'Cambridge, MA'
+                      AND profession = 'Academic & Research'
+                      AND dressEnvironment = 'University / Research'
+                      AND stylePreferences = 'Smart Casual'
+                      AND favoriteColors = 'Deep Navy,Charcoal'
+                      AND avoidedColors = 'Neon Yellow'
+                      AND commonOccasions = 'Work,Everyday'
+                      AND climate = 'Temperate'
+                      AND silhouetteArchetype = 'Athletic Lean'
+                    """.trimIndent()
+                )
             }
         }
 
@@ -358,6 +399,219 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Preserves all existing wardrobe records as the Men collection. */
+        private val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE clothing_items ADD COLUMN collection TEXT NOT NULL DEFAULT 'Men'")
+            }
+        }
+
+        private fun hasProfileColumn(db: SupportSQLiteDatabase, column: String): Boolean =
+            db.query("PRAGMA table_info(user_profiles)").use { cursor ->
+                val nameColumn = cursor.getColumnIndex("name")
+                nameColumn >= 0 && buildList {
+                    while (cursor.moveToNext()) add(cursor.getString(nameColumn))
+                }.contains(column)
+            }
+
+        /**
+         * Repairs version-21 databases created by either branch. Each operation checks the live
+         * schema first, so databases that already contain a field are left unchanged.
+         */
+        private val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val hasCollectionColumn = db.query("PRAGMA table_info(clothing_items)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    var found = false
+                    if (nameIndex >= 0) {
+                        while (cursor.moveToNext()) {
+                            if (cursor.getString(nameIndex) == "collection") {
+                                found = true
+                                break
+                            }
+                        }
+                    }
+                    found
+                }
+                if (!hasCollectionColumn) {
+                    db.execSQL("ALTER TABLE clothing_items ADD COLUMN collection TEXT NOT NULL DEFAULT 'Men'")
+                }
+                if (!hasProfileColumn(db, "recommendedColorHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN recommendedColorHexes TEXT NOT NULL DEFAULT ''")
+                }
+                if (!hasProfileColumn(db, "colorsToAvoidHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN colorsToAvoidHexes TEXT NOT NULL DEFAULT ''")
+                }
+            }
+        }
+
+        /**
+         * Rebuilds weekly_schedules so version-22 databases created before the declared
+         * activityTimeMinutes default was added match Room's current schema. Every row and
+         * activity time is copied unchanged.
+         */
+        private val MIGRATION_22_23 = object : Migration(22, 23) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE weekly_schedules RENAME TO weekly_schedules_v22")
+                db.execSQL(
+                    """
+                    CREATE TABLE weekly_schedules_new (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        dayOfWeek TEXT NOT NULL,
+                        dateDay INTEGER NOT NULL,
+                        title TEXT NOT NULL,
+                        weatherForecast TEXT NOT NULL,
+                        formalityBadge TEXT NOT NULL,
+                        outfitTitle TEXT NOT NULL,
+                        outfitSubtitle TEXT NOT NULL,
+                        outfitImageRes INTEGER,
+                        isToday INTEGER NOT NULL,
+                        isWorn INTEGER NOT NULL,
+                        isUnscheduled INTEGER NOT NULL,
+                        dateIso TEXT NOT NULL,
+                        outfitId INTEGER,
+                        occasion TEXT NOT NULL,
+                        reminderEnabled INTEGER NOT NULL,
+                        reminderTimeMinutes INTEGER NOT NULL,
+                        activityTimeMinutes INTEGER NOT NULL DEFAULT 540,
+                        notes TEXT NOT NULL,
+                        wornAtEpochMillis INTEGER,
+                        ownerUid TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO weekly_schedules_new (
+                        id, dayOfWeek, dateDay, title, weatherForecast, formalityBadge,
+                        outfitTitle, outfitSubtitle, outfitImageRes, isToday, isWorn,
+                        isUnscheduled, dateIso, outfitId, occasion, reminderEnabled,
+                        reminderTimeMinutes, activityTimeMinutes, notes, wornAtEpochMillis, ownerUid
+                    )
+                    SELECT
+                        id, dayOfWeek, dateDay, title, weatherForecast, formalityBadge,
+                        outfitTitle, outfitSubtitle, outfitImageRes, isToday, isWorn,
+                        isUnscheduled, dateIso, outfitId, occasion, reminderEnabled,
+                        reminderTimeMinutes, activityTimeMinutes, notes, wornAtEpochMillis, ownerUid
+                    FROM weekly_schedules_v22
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE weekly_schedules_v22")
+                db.execSQL("ALTER TABLE weekly_schedules_new RENAME TO weekly_schedules")
+
+                db.execSQL("ALTER TABLE shopping_items RENAME TO shopping_items_v22")
+                db.execSQL(
+                    """
+                    CREATE TABLE shopping_items_new (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        remoteId TEXT,
+                        ownerUid TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        estimatedPrice REAL NOT NULL,
+                        currency TEXT NOT NULL,
+                        shoppingUrl TEXT NOT NULL,
+                        reason TEXT NOT NULL,
+                        priority TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        favorite INTEGER NOT NULL,
+                        quantity INTEGER NOT NULL DEFAULT 1,
+                        actualPrice REAL,
+                        purchasedAt INTEGER,
+                        isDeleted INTEGER NOT NULL DEFAULT 0,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO shopping_items_new (
+                        id, remoteId, ownerUid, name, category, estimatedPrice, currency,
+                        shoppingUrl, reason, priority, status, favorite, quantity, actualPrice,
+                        purchasedAt, isDeleted, createdAt, updatedAt
+                    )
+                    SELECT
+                        id, remoteId, ownerUid, name, category, estimatedPrice, currency,
+                        shoppingUrl, reason, priority, status, favorite, quantity, actualPrice,
+                        purchasedAt, isDeleted, createdAt, updatedAt
+                    FROM shopping_items_v22
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE shopping_items_v22")
+                db.execSQL("ALTER TABLE shopping_items_new RENAME TO shopping_items")
+
+                db.execSQL("ALTER TABLE trips RENAME TO trips_v22")
+                db.execSQL(
+                    """
+                    CREATE TABLE trips_new (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        destination TEXT NOT NULL,
+                        departureDate TEXT NOT NULL,
+                        returnDate TEXT NOT NULL,
+                        weatherPreference TEXT NOT NULL,
+                        occasion TEXT NOT NULL,
+                        packingListJson TEXT NOT NULL,
+                        itineraryJson TEXT NOT NULL,
+                        ownerUid TEXT NOT NULL DEFAULT '',
+                        createdAt INTEGER NOT NULL,
+                        destinationLat REAL DEFAULT NULL,
+                        destinationLng REAL DEFAULT NULL,
+                        repackingAlert TEXT NOT NULL DEFAULT '',
+                        originLat REAL DEFAULT NULL,
+                        originLng REAL DEFAULT NULL,
+                        travelDistanceKm REAL DEFAULT NULL,
+                        travelDurationHours REAL DEFAULT NULL,
+                        transportMode TEXT NOT NULL DEFAULT 'Car'
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO trips_new (
+                        id, destination, departureDate, returnDate, weatherPreference, occasion,
+                        packingListJson, itineraryJson, ownerUid, createdAt, destinationLat,
+                        destinationLng, repackingAlert, originLat, originLng, travelDistanceKm,
+                        travelDurationHours, transportMode
+                    )
+                    SELECT
+                        id, destination, departureDate, returnDate, weatherPreference, occasion,
+                        packingListJson, itineraryJson, ownerUid, createdAt, destinationLat,
+                        destinationLng, repackingAlert, originLat, originLng, travelDistanceKm,
+                        travelDurationHours, transportMode
+                    FROM trips_v22
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE trips_v22")
+                db.execSQL("ALTER TABLE trips_new RENAME TO trips")
+            }
+        }
+
+        internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6,
+            MIGRATION_6_7,
+            MIGRATION_7_8,
+            MIGRATION_8_9,
+            MIGRATION_9_10,
+            MIGRATION_10_11,
+            MIGRATION_11_12,
+            MIGRATION_12_13,
+            MIGRATION_13_14,
+            MIGRATION_14_15,
+            MIGRATION_15_16,
+            MIGRATION_16_17,
+            MIGRATION_17_18,
+            MIGRATION_18_19,
+            MIGRATION_19_20,
+            MIGRATION_20_21,
+            MIGRATION_21_22,
+            MIGRATION_22_23
+        )
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -365,24 +619,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "wearwise_db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
-                    .addMigrations(MIGRATION_3_4)
-                    .addMigrations(MIGRATION_4_5)
-                    .addMigrations(MIGRATION_5_6)
-                    .addMigrations(MIGRATION_6_7)
-                    .addMigrations(MIGRATION_7_8)
-                    .addMigrations(MIGRATION_8_9)
-                    .addMigrations(MIGRATION_9_10)
-                    .addMigrations(MIGRATION_10_11)
-                    .addMigrations(MIGRATION_11_12)
-                    .addMigrations(MIGRATION_12_13)
-                    .addMigrations(MIGRATION_13_14)
-                    .addMigrations(MIGRATION_14_15)
-                    .addMigrations(MIGRATION_15_16)
-                    .addMigrations(MIGRATION_16_17)
-                    .addMigrations(MIGRATION_17_18)
-                    .addMigrations(MIGRATION_18_19)
-                    .addMigrations(MIGRATION_19_20)
+                    .addMigrations(*ALL_MIGRATIONS)
                     .build()
                 INSTANCE = instance
                 instance
