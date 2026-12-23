@@ -546,6 +546,52 @@ abstract class AppDatabase : RoomDatabase() {
             db.execSQL("ALTER TABLE weekly_schedules_new RENAME TO weekly_schedules")
         }
 
+        private fun repairShoppingItemsDefaults(db: SupportSQLiteDatabase) {
+            if (getColumnDefaultValue(db, "shopping_items", "quantity") == "1") return
+
+            db.execSQL(
+                """
+                CREATE TABLE shopping_items_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    remoteId TEXT,
+                    ownerUid TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    estimatedPrice REAL NOT NULL,
+                    currency TEXT NOT NULL,
+                    shoppingUrl TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    priority TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    favorite INTEGER NOT NULL,
+                    quantity INTEGER NOT NULL DEFAULT 1,
+                    actualPrice REAL,
+                    purchasedAt INTEGER,
+                    isDeleted INTEGER NOT NULL DEFAULT 0,
+                    createdAt INTEGER NOT NULL,
+                    updatedAt INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO shopping_items_new (
+                    id, remoteId, ownerUid, name, category, estimatedPrice, currency,
+                    shoppingUrl, reason, priority, status, favorite, quantity,
+                    actualPrice, purchasedAt, isDeleted, createdAt, updatedAt
+                )
+                SELECT
+                    id, remoteId, ownerUid, name, category, estimatedPrice, currency,
+                    shoppingUrl, reason, priority, status, favorite,
+                    COALESCE(quantity, 1), actualPrice, purchasedAt,
+                    COALESCE(isDeleted, 0), createdAt, updatedAt
+                FROM shopping_items
+                """.trimIndent()
+            )
+            db.execSQL("DROP TABLE shopping_items")
+            db.execSQL("ALTER TABLE shopping_items_new RENAME TO shopping_items")
+        }
+
         /**
          * Repairs version-21 databases created by either branch. Each operation checks the live
          * schema first, so databases that already contain a field are left unchanged.
@@ -553,6 +599,7 @@ abstract class AppDatabase : RoomDatabase() {
         private val MIGRATION_21_22 = object : Migration(21, 22) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 repairClothingItemsCollection(db)
+                repairShoppingItemsDefaults(db)
                 if (!hasProfileColumn(db, "recommendedColorHexes")) {
                     db.execSQL("ALTER TABLE user_profiles ADD COLUMN recommendedColorHexes TEXT NOT NULL DEFAULT ''")
                 }
@@ -566,6 +613,7 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 repairClothingItemsCollection(db)
                 repairWeeklySchedulesActivityTimeDefault(db)
+                repairShoppingItemsDefaults(db)
                 if (!hasProfileColumn(db, "recommendedColorHexes")) {
                     db.execSQL("ALTER TABLE user_profiles ADD COLUMN recommendedColorHexes TEXT NOT NULL DEFAULT ''")
                 }
