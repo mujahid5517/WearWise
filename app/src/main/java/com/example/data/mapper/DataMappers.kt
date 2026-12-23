@@ -77,6 +77,7 @@ fun ShoppingBudget.toEntity(ownerUid: String) = ShoppingBudgetEntity(
 fun UserProfileEntity.toDomain(): UserProfile {
     return UserProfile(
         id = id,
+        ownerUid = ownerUid,
         firstName = firstName,
         nickname = nickname,
         email = email,
@@ -99,7 +100,9 @@ fun UserProfileEntity.toDomain(): UserProfile {
         hairColorAnalyzed = hairColorAnalyzed,
         eyeColorAnalyzed = eyeColorAnalyzed,
         recommendedColors = if (recommendedColors.isEmpty()) emptyList() else recommendedColors.split(","),
+        recommendedColorHexes = if (recommendedColorHexes.isEmpty()) emptyList() else recommendedColorHexes.split(","),
         colorsToAvoid = if (colorsToAvoid.isEmpty()) emptyList() else colorsToAvoid.split(","),
+        colorsToAvoidHexes = if (colorsToAvoidHexes.isEmpty()) emptyList() else colorsToAvoidHexes.split(","),
         colorAnalysisRationale = colorAnalysisRationale,
         colorAnalysisPhotoPath = colorAnalysisPhotoPath,
         createdAt = createdAt,
@@ -110,6 +113,7 @@ fun UserProfileEntity.toDomain(): UserProfile {
 fun UserProfile.toEntity(): UserProfileEntity {
     return UserProfileEntity(
         id = id,
+        ownerUid = ownerUid,
         firstName = firstName,
         nickname = nickname,
         email = email,
@@ -132,7 +136,9 @@ fun UserProfile.toEntity(): UserProfileEntity {
         hairColorAnalyzed = hairColorAnalyzed,
         eyeColorAnalyzed = eyeColorAnalyzed,
         recommendedColors = recommendedColors.joinToString(","),
+        recommendedColorHexes = recommendedColorHexes.joinToString(","),
         colorsToAvoid = colorsToAvoid.joinToString(","),
+        colorsToAvoidHexes = colorsToAvoidHexes.joinToString(","),
         colorAnalysisRationale = colorAnalysisRationale,
         colorAnalysisPhotoPath = colorAnalysisPhotoPath,
         createdAt = createdAt,
@@ -169,7 +175,8 @@ fun ClothingItemEntity.toDomain(): ClothingItem {
         imageUrl = imageUrl,
         pattern = pattern,
         ownerUid = ownerUid,
-        catalogAssetName = catalogAssetName
+        catalogAssetName = catalogAssetName,
+        collection = collection
     )
 }
 
@@ -202,7 +209,8 @@ fun ClothingItem.toEntity(): ClothingItemEntity {
         imageUrl = imageUrl,
         pattern = pattern,
         ownerUid = ownerUid,
-        catalogAssetName = catalogAssetName
+        catalogAssetName = catalogAssetName,
+        collection = collection
     )
 }
 

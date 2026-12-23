@@ -192,6 +192,8 @@ class PlannerViewModel(
     private val _citySearchError = MutableStateFlow<String?>(null)
     val citySearchError: StateFlow<String?> = _citySearchError.asStateFlow()
     private val _variation = MutableStateFlow(0)
+    private val _weeklyPlanLoading = MutableStateFlow(false)
+    val weeklyPlanLoading: StateFlow<Boolean> = _weeklyPlanLoading.asStateFlow()
     private val _fahrenheit = MutableStateFlow(preferences.getBoolean(KEY_FAHRENHEIT, false))
     val fahrenheit: StateFlow<Boolean> = _fahrenheit.asStateFlow()
     private val _aiWeatherOutfit = MutableStateFlow<Outfit?>(null)
@@ -279,6 +281,134 @@ class PlannerViewModel(
     fun moveWeek(weeks: Long) { _selectedDate.value = _selectedDate.value.plusWeeks(weeks) }
     fun selectDate(date: LocalDate) { _selectedDate.value = date; _aiWeatherOutfit.value = null; _aiWeatherError.value = null }
     fun generateAnother() { _aiWeatherOutfit.value = null; _variation.value++ }
+
+    fun generateWeeklyPlan(
+        weekStart: LocalDate = _selectedDate.value.with(DayOfWeek.MONDAY),
+        regenerate: Boolean = false,
+        onComplete: (Int) -> Unit = {}
+    ) {
+        val forecast = _weather.value
+        if (forecast == null) {
+            _error.value = "Load weather before generating a weekly plan."
+            onComplete(0)
+            return
+        }
+        viewModelScope.launch {
+            _weeklyPlanLoading.value = true
+            var created = 0
+            try {
+                val existingByDate = _schedules.value.associateBy { it.dateIso }
+                val baseVariation = _variation.value
+                for (index in 0L..6L) {
+                    val date = weekStart.plusDays(index)
+                    val dateIso = date.toString()
+                    if (!regenerate && existingByDate[dateIso]?.outfitId != null) continue
+
+                    val existing = existingByDate[dateIso]
+                    val occasion = existing?.occasion
+                        ?.takeIf { it.isNotBlank() }
+                        ?: if (date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY) "Everyday" else "Work"
+                    val selection = selectPlannerWeather(forecast, date, existing?.activityTimeMinutes)
+                    val suggestion = selection?.let { WardrobeWeatherRecommender.recommend(
+                        conditions = it.first,
+                        clothes = wardrobeItems.value,
+                        history = wearHistory.value,
+                        variation = baseVariation + index.toInt() * 5,
+                        occasion = occasion,
+                        forecastTime = it.second,
+                        date = dateIso
+                    ) } ?: continue
+                    if (suggestion.items.isEmpty()) continue
+
+                    val outfit = Outfit(
+                        title = suggestion.title,
+                        occasion = occasion,
+                        style = "Weather-ready",
+                        rationale = suggestion.reason,
+                        weatherTag = "wearwise-week:${dateIso}",
+                        items = suggestion.items
+                    )
+                    val outfitId = outfitRepository.saveOutfit(outfit)
+                    scheduleOutfit(outfit.copy(id = outfitId), date, occasion, existing?.reminderEnabled == true, existing?.reminderTimeMinutes ?: 480, existing?.activityTimeMinutes ?: 540)
+                    created++
+                }
+                _variation.value = baseVariation + 7
+                onComplete(created)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                _error.value = error.message ?: "Could not generate the weekly plan."
+                onComplete(created)
+            } finally {
+                _weeklyPlanLoading.value = false
+            }
+        }
+    }
+
+    fun replaceOutfitForDate(
+        date: LocalDate,
+        occasion: String = _schedules.value.firstOrNull { it.dateIso == date.toString() }?.occasion ?: "Everyday",
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val forecast = _weather.value
+        if (forecast == null) {
+            _error.value = "Load weather before replacing this outfit."
+            onComplete(false)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val existing = _schedules.value.firstOrNull { it.dateIso == date.toString() }
+                val selection = selectPlannerWeather(forecast, date, existing?.activityTimeMinutes)
+                val suggestion = selection?.let { WardrobeWeatherRecommender.recommend(
+                    conditions = it.first,
+                    clothes = wardrobeItems.value,
+                    history = wearHistory.value,
+                    variation = _variation.value + date.dayOfYear,
+                    occasion = occasion,
+                    forecastTime = it.second,
+                    date = date.toString()
+                ) }
+                if (suggestion == null || suggestion.items.isEmpty()) {
+                    _error.value = "No suitable replacement could be made from your available wardrobe."
+                    onComplete(false)
+                    return@launch
+                }
+                val outfit = Outfit(
+                    title = suggestion.title,
+                    occasion = occasion,
+                    style = "Weather-ready",
+                    rationale = suggestion.reason,
+                    weatherTag = "wearwise-week:${date}",
+                    items = suggestion.items
+                )
+                val outfitId = outfitRepository.saveOutfit(outfit)
+                scheduleOutfit(outfit.copy(id = outfitId), date, occasion, existing?.reminderEnabled == true, existing?.reminderTimeMinutes ?: 480, existing?.activityTimeMinutes ?: 540)
+                _variation.value++
+                onComplete(true)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                _error.value = error.message ?: "Could not replace this outfit."
+                onComplete(false)
+            }
+        }
+    }
+
+    fun saveWeeklyPlan(onComplete: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                val ownerWeek = _schedules.value
+                if (ownerWeek.isEmpty()) {
+                    onComplete(false)
+                    return@launch
+                }
+                ownerWeek.forEach { weeklyPlannerUseCase.updateScheduleItem(it) }
+                onComplete(true)
+            } catch (error: Exception) {
+                _error.value = error.message ?: "Could not save the weekly plan."
+                onComplete(false)
+            }
+        }
+    }
 
     fun toggleTemperatureUnit() {
         val next = !_fahrenheit.value
@@ -1007,11 +1137,14 @@ fun PlannerScreen(
     val aiWeatherLoading by viewModel.aiWeatherLoading.collectAsState()
     val aiWeatherError by viewModel.aiWeatherError.collectAsState()
     val selectedDate by viewModel.selectedDate.collectAsState()
+    val weeklyPlanLoading by viewModel.weeklyPlanLoading.collectAsState()
     val history by viewModel.wearHistory.collectAsState()
     val error by viewModel.error.collectAsState()
     var planDialog by remember { mutableStateOf(false) }
     var cityDialog by remember { mutableStateOf(false) }
     var showRecommendationDetails by remember { mutableStateOf(false) }
+    var selectedCardDate by remember { mutableStateOf<LocalDate?>(null) }
+    var showRegenerateConfirmation by remember { mutableStateOf(false) }
     var initialItems by remember { mutableStateOf(emptyList<ClothingItem>()) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it }) requestPlannerLocation(context, viewModel)
@@ -1128,23 +1261,59 @@ fun PlannerScreen(
                     }
                     IconButton(onClick = { viewModel.moveWeek(1) }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "Next week", tint = TextSecondary) }
                 }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WearWiseButton(
+                        text = if (weeklyPlanLoading) "Generating..." else "Generate weekly plan",
+                        onClick = { viewModel.generateWeeklyPlan(weekStart, regenerate = false) { count -> Toast.makeText(context, "$count outfits planned", Toast.LENGTH_SHORT).show() } },
+                        enabled = !weeklyPlanLoading,
+                        trailingIcon = Icons.Default.AutoAwesome,
+                        modifier = Modifier.width(190.dp).testTag("generate_weekly_plan_button")
+                    )
+                    WearWiseButton(
+                        text = "Save weekly plan",
+                        onClick = { viewModel.saveWeeklyPlan { saved -> Toast.makeText(context, if (saved) "Weekly plan saved" else "No weekly outfits to save", Toast.LENGTH_SHORT).show() } },
+                        enabled = !weeklyPlanLoading,
+                        trailingIcon = Icons.Default.Check,
+                        modifier = Modifier.width(180.dp).testTag("save_weekly_plan_button")
+                    )
+                    WearWiseButton(
+                        text = "Regenerate week",
+                        onClick = { showRegenerateConfirmation = true },
+                        enabled = !weeklyPlanLoading,
+                        trailingIcon = Icons.Default.Refresh,
+                        backgroundColor = CoutureAmber,
+                        modifier = Modifier.width(180.dp).testTag("regenerate_week_button")
+                    )
+                }
             }
             Spacer(Modifier.height(9.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(days) { date ->
-                    val isSelected = selectedDate == date
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("weekly_outfit_grid"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                days.forEach { date ->
+                    val plan = plansByDate[date.toString()]
+                    val dayOutfit = plan?.outfitId?.let { id -> savedOutfits.firstOrNull { it.id == id } }
                     val dayForecast = weather?.daily?.firstOrNull { it.date == date.toString() }
-                    val isPlanned = date.toString() in plansByDate
-                    Column(
-                        Modifier.clip(RoundedCornerShape(15.dp)).background(if (isSelected) RoyalElectricViolet else CardElevated)
-                            .clickable { viewModel.selectDate(date) }.padding(horizontal = 12.dp, vertical = 9.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(date.dayOfWeek.name.take(3), color = if (isSelected) Color.White else TextSecondary, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                        Text(date.dayOfMonth.toString(), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Text(dayForecast?.highC.weatherTemperature(fahrenheit), color = if (isSelected) Color.White else TextSecondary, fontSize = 10.sp)
-                        Text(if (isPlanned) "●" else "○", color = if (isPlanned) CoutureAmber else TextMuted, fontSize = 9.sp)
-                    }
+                    WeeklyOutfitCard(
+                        date = date,
+                        plan = plan,
+                        outfit = dayOutfit,
+                        forecast = dayForecast,
+                        fahrenheit = fahrenheit,
+                        isSelected = selectedDate == date,
+                        onSelect = {
+                            viewModel.selectDate(date)
+                            selectedCardDate = date
+                        }
+                    )
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -1242,6 +1411,77 @@ fun PlannerScreen(
         )
     }
     if (cityDialog) CitySearchDialog(viewModel, onDismiss = { cityDialog = false }, onChoose = { city -> cityDialog = false; viewModel.useLocation(city) })
+    if (showRegenerateConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showRegenerateConfirmation = false },
+            title = { Text("Regenerate the full week?") },
+            text = { Text("This replaces all seven planned outfits with new wardrobe recommendations. Existing worn status and reminders may be replaced.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRegenerateConfirmation = false
+                    viewModel.generateWeeklyPlan(weekStart, regenerate = true) { count ->
+                        Toast.makeText(context, "$count outfits regenerated", Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("Regenerate") }
+            },
+            dismissButton = { TextButton(onClick = { showRegenerateConfirmation = false }) { Text("Cancel") } }
+        )
+    }
+    if (selectedCardDate != null) {
+        val cardDate = selectedCardDate!!
+        val cardPlan = plansByDate[cardDate.toString()]
+        val cardOutfit = cardPlan?.outfitId?.let { id -> savedOutfits.firstOrNull { it.id == id } }
+        AlertDialog(
+            onDismissRequest = { selectedCardDate = null },
+            title = { Text(cardOutfit?.title ?: "Outfit for ${cardDate.format(DateTimeFormatter.ofPattern("EEEE, d MMM"))}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        cardOutfit?.items?.joinToString(" · ") { "${it.category}: ${it.name}" }
+                            ?: "No outfit planned. Replace this day to create one from your wardrobe.",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                    if (cardOutfit?.rationale?.isNotBlank() == true) {
+                        Text(cardOutfit.rationale, color = TextMuted, fontSize = 10.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        TextButton(onClick = {
+                            viewModel.replaceOutfitForDate(cardDate, cardPlan?.occasion ?: "Everyday") { replaced ->
+                                Toast.makeText(context, if (replaced) "Only this day was replaced" else "No suitable replacement found", Toast.LENGTH_SHORT).show()
+                                if (replaced) selectedCardDate = null
+                            }
+                        }) { Text("Replace Outfit") }
+                        TextButton(
+                            onClick = {
+                                cardPlan?.let { viewModel.markWorn(it) }
+                                Toast.makeText(context, "Outfit marked as worn", Toast.LENGTH_SHORT).show()
+                            },
+                            enabled = cardPlan?.let { it.outfitId != null && !it.isWorn } == true
+                        ) { Text(if (cardPlan?.isWorn == true) "Marked Worn" else "Mark as Worn") }
+                        TextButton(
+                            onClick = {
+                                cardOutfit?.let {
+                                    viewModel.saveWardrobeOutfit(it.title, it.occasion, it.items) { saved ->
+                                        Toast.makeText(context, "Outfit saved", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            enabled = cardOutfit != null
+                        ) { Text("Save Outfit") }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.selectDate(cardDate)
+                    selectedCardDate = null
+                    if (cardOutfit != null) onUseInTryOn(cardOutfit)
+                }, enabled = cardOutfit != null) { Text("View Outfit Details") }
+            },
+            dismissButton = { TextButton(onClick = { selectedCardDate = null }) { Text("Close") } }
+        )
+    }
     if (showRecommendationDetails && visibleSuggestion != null) {
         AlertDialog(
             onDismissRequest = { showRecommendationDetails = false },
@@ -1500,6 +1740,130 @@ private fun WeatherRecommendationCard(
                     TextButton(onClick = onWear) { Text("Wear Today") }
                     TextButton(onClick = onSave) { Text("Save Outfit") }
                     TextButton(onClick = onTryOn) { Text("Try On") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeeklyOutfitCard(
+    date: LocalDate,
+    plan: WeeklyScheduleItem?,
+    outfit: Outfit?,
+    forecast: WeatherDailyForecast?,
+    fahrenheit: Boolean,
+    isSelected: Boolean,
+    onSelect: () -> Unit
+) {
+    val context = LocalContext.current
+    val headerColor = if (isSelected) RoyalElectricViolet else CardElevated
+    val borderColor = if (isSelected) CoutureAmber else CardBorder
+    WearWiseCard(
+        modifier = Modifier
+            .width(132.dp)
+            .height(430.dp)
+            .testTag("weekly_day_${date.toString()}"),
+        isSelected = isSelected,
+        onClick = onSelect
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                    .background(headerColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = date.dayOfWeek.name.take(3).uppercase(),
+                        color = if (isSelected) Color.White else TextPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.sp
+                    )
+                    Text(
+                        text = forecast?.highC.weatherTemperature(fahrenheit),
+                        color = if (isSelected) Color.White else TextSecondary,
+                        fontSize = 9.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            val items = outfit?.items.orEmpty()
+            val sections = listOf(
+                "TOPS" to items.firstOrNull {
+                    it.category.equals("Tops", true) || it.category.equals("Knitwear", true)
+                },
+                "BOTTOMS" to items.firstOrNull { it.category.equals("Bottoms", true) || it.category.equals("Dresses and One-Piece", true) },
+                "SHOES" to items.firstOrNull { it.category.equals("Shoes", true) },
+                "OUTERWEAR" to items.firstOrNull { it.category.equals("Outerwear", true) },
+                "ACCESSORIES" to items.firstOrNull { it.category.equals("Accessories", true) }
+            ).filter { it.second != null || it.first == "TOPS" || it.first == "BOTTOMS" || it.first == "SHOES" }
+
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                sections.forEach { (label, item) ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(label, color = TextSecondary, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(if (label == "TOPS" || label == "BOTTOMS") 74.dp else 50.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(CardElevated)
+                                .border(1.dp, borderColor.copy(alpha = 0.55f), RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (item != null) {
+                                val image: Any? = item.imageUri ?: item.imageUrl ?: item.imageRes ?: item.catalogAssetName?.let {
+                                    context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 }
+                                }
+                                if (image != null) {
+                                    AsyncImage(
+                                        model = image,
+                                        contentDescription = item.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
+                                    )
+                                } else {
+                                    Text(item.name, color = TextSecondary, fontSize = 8.sp, maxLines = 2, modifier = Modifier.padding(4.dp))
+                                }
+                            } else {
+                                Text(if (plan == null) "Not planned" else "No item", color = TextMuted, fontSize = 8.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (plan?.isWorn == true) CoutureEmerald.copy(alpha = 0.16f) else CardElevated),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = date.dayOfMonth.toString(),
+                        color = if (isSelected) CoutureAmber else TextPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = if (plan?.isWorn == true) "${date.dayOfWeek.name.take(3)} · WORN" else date.dayOfWeek.name.take(3),
+                        color = TextSecondary,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

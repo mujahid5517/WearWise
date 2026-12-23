@@ -10,9 +10,9 @@ enum class AppThemeMode(val label: String) {
     LIGHT("Light"),
     DARK("Dark");
 
-    fun resolvesToDark(systemInDark: Boolean = true): Boolean {
+    fun resolvesToDark(systemIsDark: Boolean = true): Boolean {
         return when (this) {
-            SYSTEM -> systemInDark
+            SYSTEM -> systemIsDark
             LIGHT -> false
             DARK -> true
         }
@@ -20,17 +20,32 @@ enum class AppThemeMode(val label: String) {
 }
 
 class ThemePreferences(context: Context) {
-    private val prefs = context.getSharedPreferences("wearwise_theme_prefs", Context.MODE_PRIVATE)
-
-    private val _themeMode = MutableStateFlow(
-        runCatching {
-            AppThemeMode.valueOf(prefs.getString("theme_mode", AppThemeMode.DARK.name) ?: AppThemeMode.DARK.name)
-        }.getOrDefault(AppThemeMode.DARK)
-    )
+    private val prefs = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private val _themeMode = MutableStateFlow(loadThemeMode())
     val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
 
+    private fun loadThemeMode(): AppThemeMode {
+        val storedMode = when {
+            prefs.contains(MAIN_THEME_MODE_KEY) -> prefs.getString(MAIN_THEME_MODE_KEY, null)
+            prefs.contains(FEATURE_THEME_MODE_KEY) -> prefs.getString(FEATURE_THEME_MODE_KEY, null)
+            else -> null
+        }
+        return runCatching {
+            AppThemeMode.valueOf(storedMode ?: AppThemeMode.DARK.name)
+        }.getOrDefault(AppThemeMode.DARK)
+    }
+
     fun setThemeMode(mode: AppThemeMode) {
+        prefs.edit()
+            .putString(MAIN_THEME_MODE_KEY, mode.name)
+            .putString(FEATURE_THEME_MODE_KEY, mode.name)
+            .apply()
         _themeMode.value = mode
-        prefs.edit().putString("theme_mode", mode.name).apply()
+    }
+
+    companion object {
+        private const val PREFERENCES_NAME = "wearwise_theme_prefs"
+        private const val MAIN_THEME_MODE_KEY = "theme_mode"
+        private const val FEATURE_THEME_MODE_KEY = "key_theme_mode"
     }
 }

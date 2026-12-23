@@ -2,6 +2,7 @@ package com.example.domain.model
 
 data class UserProfile(
     val id: Long = 1L,
+    val ownerUid: String = "",
     val firstName: String = "",
     val nickname: String = "",
     val email: String = "",
@@ -25,7 +26,9 @@ data class UserProfile(
     val hairColorAnalyzed: String = "",
     val eyeColorAnalyzed: String = "",
     val recommendedColors: List<String> = emptyList(),
+    val recommendedColorHexes: List<String> = emptyList(),
     val colorsToAvoid: List<String> = emptyList(),
+    val colorsToAvoidHexes: List<String> = emptyList(),
     val colorAnalysisRationale: String = "",
     val colorAnalysisPhotoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
@@ -75,10 +78,29 @@ data class ClothingItem(
     val imageUrl: String? = null,
     val pattern: String = "",
     val ownerUid: String = "",
-    val catalogAssetName: String? = null
+    val catalogAssetName: String? = null,
+    /** Men, Women, or Unisex. Existing records default to Men. */
+    val collection: String = "Men"
 )
 
 object WardrobeTaxonomy {
+    private val menCategories = linkedMapOf(
+        "Tops" to listOf("T-shirts", "Shirts", "Sweaters", "Hoodies", "Blouses"),
+        "Bottoms" to listOf("Jeans", "Trousers", "Shorts", "Skirts"),
+        "Outerwear" to listOf("Jackets", "Coats", "Blazers"),
+        "Dresses and One-Piece" to listOf("Dresses", "Jumpsuits"),
+        "Shoes" to listOf("Sneakers", "Formal shoes", "Boots", "Sandals"),
+        "Accessories" to listOf("Watches", "Bags", "Belts", "Hats", "Sunglasses")
+    )
+    private val womenCategories = linkedMapOf(
+        "Tops" to listOf("Blouses", "Tops", "Women's shirts", "T-shirts"),
+        "Bottoms" to listOf("Jeans", "Trousers", "Leggings", "Skirts"),
+        "Outerwear" to listOf("Jackets", "Coats", "Sweaters", "Cardigans"),
+        "Dresses and One-Piece" to listOf("Dresses", "Jumpsuits"),
+        "Activewear" to listOf("Activewear", "Sportswear"),
+        "Shoes" to listOf("Heels", "Flats", "Boots", "Sneakers", "Sandals"),
+        "Accessories" to listOf("Handbags", "Jewelry", "Belts", "Hats", "Sunglasses")
+    )
     val categories = linkedMapOf(
         "Tops" to listOf("T-shirts", "Shirts", "Sweaters", "Hoodies", "Blouses"),
         "Bottoms" to listOf("Jeans", "Trousers", "Shorts", "Skirts"),
@@ -89,6 +111,11 @@ object WardrobeTaxonomy {
     )
     val seasons = listOf("All Season", "Spring", "Summer", "Autumn", "Winter")
     val occasions = listOf("Everyday", "Work", "Formal", "Party", "Sport", "Travel")
+    fun categoriesFor(collection: String): Map<String, List<String>> = when (collection) {
+        "Women" -> womenCategories
+        "Unisex" -> categories
+        else -> menCategories
+    }
 }
 
 data class Outfit(
@@ -215,10 +242,10 @@ data class WeeklyScheduleItem(
     val occasion: String = "Everyday",
     val reminderEnabled: Boolean = false,
     val reminderTimeMinutes: Int = 480,
-    val activityTimeMinutes: Int = 9 * 60,
     val notes: String = "",
     val wornAtEpochMillis: Long? = null,
-    val ownerUid: String = ""
+    val ownerUid: String = "",
+    val activityTimeMinutes: Int = 9 * 60
 )
 
 data class WearHistory(

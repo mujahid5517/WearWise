@@ -183,6 +183,15 @@ private class RedactingHttpLogger : Interceptor {
 
 object GeminiClient {
     private const val BASE_URL = "https://generativelanguage.googleapis.com/"
+    @Volatile
+    private var cachedWorkingModel: String? = null
+
+    val MODEL_CANDIDATES = listOf(
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite"
+    )
+
     const val TEXT_MODEL = "gemini-3.8-flash"
     const val IMAGE_MODEL = "gemini-nano-banana-2.1"
 
@@ -217,18 +226,16 @@ object GeminiClient {
             throw IllegalStateException("Gemini did not confirm availability of $IMAGE_MODEL.")
         }
 
-        val response = apiService.createInteraction(
+        val response = generateTextContent(
             key,
-            GeminiInteractionRequest(
-                model = TEXT_MODEL,
-                input = listOf(GeminiInteractionInput(type = "text", text = "Reply with OK."))
+            GeminiGenerateContentRequest(
+                contents = listOf(
+                    GeminiContent(parts = listOf(GeminiPart(text = "Reply with OK.")))
+                )
             )
         )
-        val reply = response.outputText
-            ?: response.steps.orEmpty()
-                .flatMap { it.content.orEmpty() }
-                .firstOrNull { it.type == "text" }
-                ?.text
+        val reply = response.candidates?.firstOrNull()?.content?.parts
+            ?.firstOrNull { !it.text.isNullOrBlank() }?.text
         if (reply.isNullOrBlank()) {
             throw IllegalStateException("Gemini connection responded without text. No image was generated.")
         }
@@ -278,21 +285,36 @@ object GeminiClient {
         }
         require(input.isNotEmpty()) { "Gemini request must include text or image input." }
 
-        val response = apiService.createInteraction(
-            apiKey.trim(),
-            GeminiInteractionRequest(
-                model = TEXT_MODEL,
-                input = input,
-                systemInstruction = request.systemInstruction?.parts
-                    ?.mapNotNull { it.text }
-                    ?.joinToString("\n")
-                    ?.takeIf(String::isNotBlank),
-                generationConfig = request.generationConfig?.temperature?.let {
-                    GeminiInteractionGenerationConfig(temperature = it)
-                }
-            )
-        )
-        val parts = response.steps.orEmpty()
+        val modelCandidates = (listOfNotNull(cachedWorkingModel) + MODEL_CANDIDATES).distinct()
+        var response: GeminiInteractionResponse? = null
+        var lastModelError: HttpException? = null
+        for (model in modelCandidates) {
+            try {
+                response = apiService.createInteraction(
+                    apiKey.trim(),
+                    GeminiInteractionRequest(
+                        model = model,
+                        input = input,
+                        systemInstruction = request.systemInstruction?.parts
+                            ?.mapNotNull { it.text }
+                            ?.joinToString("\n")
+                            ?.takeIf(String::isNotBlank),
+                        generationConfig = request.generationConfig?.temperature?.let {
+                            GeminiInteractionGenerationConfig(temperature = it)
+                        }
+                    )
+                )
+                cachedWorkingModel = model
+                break
+            } catch (error: HttpException) {
+                if (error.code() != 404) throw error
+                lastModelError = error
+            }
+        }
+        val completedResponse = response
+            ?: throw lastModelError
+            ?: IllegalStateException("No configured Gemini text model is available.")
+        val parts = completedResponse.steps.orEmpty()
             .flatMap { it.content.orEmpty() }
             .mapNotNull { content ->
                 when {
@@ -302,8 +324,8 @@ object GeminiClient {
                     else -> null
                 }
             }
-        val allParts = if (parts.isEmpty() && !response.outputText.isNullOrBlank()) {
-            listOf(GeminiPart(text = response.outputText))
+        val allParts = if (parts.isEmpty() && !completedResponse.outputText.isNullOrBlank()) {
+            listOf(GeminiPart(text = completedResponse.outputText))
         } else {
             parts
         }

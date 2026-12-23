@@ -708,6 +708,37 @@ fun ProfileScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
             WearWiseCard(modifier = Modifier.fillMaxWidth()) {
+                val langManager = com.example.data.local.LocalLanguageManager.current
+                val currentLang by langManager?.currentLanguage?.collectAsState() ?: remember { mutableStateOf(com.example.data.local.AppLanguage.ENGLISH) }
+                Column {
+                    Text("Language / ቋንቋ", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text("Choose your preferred language.", fontSize = 11.sp, color = TextSecondary)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    com.example.data.local.AppLanguage.entries.forEach { lang ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { langManager?.setLanguage(lang) }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = currentLang == lang,
+                                onClick = { langManager?.setLanguage(lang) },
+                                colors = RadioButtonDefaults.colors(selectedColor = RoyalElectricViolet)
+                            )
+                            Column {
+                                Text(lang.nativeName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            WearWiseCard(modifier = Modifier.fillMaxWidth()) {
                 Column {
                     Text("Account Settings", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

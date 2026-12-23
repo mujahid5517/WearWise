@@ -3,7 +3,6 @@ package com.example.data.remote
 import android.net.Uri
 import com.example.domain.model.ClothingItem
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,7 +11,7 @@ import java.io.File
 import java.util.UUID
 
 data class CloudWardrobeRecord(
-    val remoteId: String = "",
+    val remoteId: String? = null,
     val ownerUid: String = "",
     val name: String = "",
     val category: String = "",
@@ -24,13 +23,23 @@ data class CloudWardrobeRecord(
     val season: String = "",
     val occasion: String = "",
     val description: String = "",
+    val style: String = "",
+    val formality: String = "",
+    val formalityScore: Int = 5,
+    val fabric: String = "",
     val isFavorite: Boolean = false,
-    val imageUrl: String = "",
-    val imageStoragePath: String = "",
+    val imageUrl: String? = null,
+    val imageStoragePath: String? = null,
     val catalogAssetName: String? = null,
+    val collection: String = "Men",
+    val wearCount: Int = 0,
+    val lastWornDate: String? = null,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
-)
+) {
+    /** Compatibility name used by the earlier cloud record model. */
+    val storagePath: String get() = imageStoragePath.orEmpty()
+}
 
 data class CloudImageResult(val storagePath: String, val downloadUrl: String)
 
@@ -43,127 +52,161 @@ class WardrobeCloudStore(
     val uploadProgress = MutableStateFlow<Float?>(null)
 
     fun observeAuthState(listener: () -> Unit) {
-        auth.addAuthStateListener {
-            signedInUid.value = it.currentUser?.uid.orEmpty()
+        auth.addAuthStateListener { firebaseAuth ->
+            signedInUid.value = firebaseAuth.currentUser?.uid.orEmpty()
             listener()
         }
     }
 
+    suspend fun sync() {
+        getAll()
+    }
+
     suspend fun getAll(): List<CloudWardrobeRecord> {
-        val userId = auth.currentUser?.uid.orEmpty()
-        if (userId.isBlank()) return emptyList()
-        val collection = firestore.collection("wardrobe_items")
-        val document = collection.document(userId)
-        val docSnapshot = document.get().await()
-        val items = mutableListOf<CloudWardrobeRecord>()
-        (docSnapshot.data?.get("items") as? List<Map<String, Any>>)?.forEach { itemMap ->
-            items.add(
-                CloudWardrobeRecord(
-                    remoteId = itemMap["remoteId"]?.toString() ?: "",
-                    ownerUid = userId,
-                    name = itemMap["name"]?.toString() ?: "",
-                    category = itemMap["category"]?.toString() ?: "",
-                    subcategory = itemMap["subcategory"]?.toString() ?: "",
-                    color = itemMap["color"]?.toString() ?: "",
-                    pattern = itemMap["pattern"]?.toString() ?: "",
-                    brand = itemMap["brand"]?.toString() ?: "",
-                    size = itemMap["size"]?.toString() ?: "",
-                    season = itemMap["season"]?.toString() ?: "",
-                    occasion = itemMap["occasion"]?.toString() ?: "",
-                    description = itemMap["description"]?.toString() ?: "",
-                    isFavorite = itemMap["isFavorite"]?.toString() == "true",
-                    imageUrl = itemMap["imageUrl"]?.toString() ?: "",
-                    imageStoragePath = itemMap["imageStoragePath"]?.toString() ?: "",
-                    catalogAssetName = itemMap["catalogAssetName"]?.toString(),
-                    createdAt = (itemMap["createdAt"] as? Number)?.toLong() ?: 0L,
-                    updatedAt = (itemMap["updatedAt"] as? Number)?.toLong() ?: 0L
-                )
+        val uid = auth.currentUser?.uid.orEmpty()
+        if (uid.isBlank()) return emptyList()
+        val document = firestore.collection(COLLECTION_NAME).document(uid).get().await()
+        return document.data?.get(ITEMS_FIELD).asRecordList().mapNotNull { row ->
+            val remoteId = row["remoteId"]?.toString()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            CloudWardrobeRecord(
+                remoteId = remoteId,
+                ownerUid = uid,
+                name = row["name"]?.toString().orEmpty(),
+                category = row["category"]?.toString().orEmpty(),
+                subcategory = row["subcategory"]?.toString().orEmpty(),
+                color = row["color"]?.toString().orEmpty(),
+                pattern = row["pattern"]?.toString().orEmpty(),
+                brand = row["brand"]?.toString().orEmpty(),
+                size = row["size"]?.toString().orEmpty(),
+                season = row["season"]?.toString().orEmpty(),
+                occasion = row["occasion"]?.toString().orEmpty(),
+                description = row["description"]?.toString().orEmpty(),
+                style = row["style"]?.toString().orEmpty(),
+                formality = row["formality"]?.toString().orEmpty(),
+                formalityScore = (row["formalityScore"] as? Number)?.toInt() ?: 5,
+                fabric = row["fabric"]?.toString().orEmpty(),
+                isFavorite = row["isFavorite"] as? Boolean ?: false,
+                imageUrl = row["imageUrl"] as? String,
+                imageStoragePath = row["imageStoragePath"] as? String,
+                catalogAssetName = row["catalogAssetName"] as? String,
+                collection = row["collection"]?.toString() ?: "Men",
+                wearCount = (row["wearCount"] as? Number)?.toInt() ?: 0,
+                lastWornDate = row["lastWornDate"] as? String,
+                createdAt = (row["createdAt"] as? Number)?.toLong() ?: 0L,
+                updatedAt = (row["updatedAt"] as? Number)?.toLong() ?: 0L
             )
         }
-        return items
     }
 
     suspend fun upsert(item: ClothingItem): CloudImageResult {
-        val userId = auth.currentUser?.uid.orEmpty()
-        if (userId.isBlank()) return CloudImageResult("", "")
+        val uid = auth.currentUser?.uid.orEmpty()
+        require(uid.isNotBlank()) { "Sign in before syncing wardrobe items." }
+        require(item.ownerUid == uid) { "Cannot sync a wardrobe item owned by another account." }
         val remoteId = item.remoteId.orEmpty().ifBlank { UUID.randomUUID().toString() }
-        val category = item.category
-        val name = item.name
-        val color = item.color
-        val pattern = item.pattern
-        val brand = item.brand
-        val size = item.size
-        val season = item.season
-        val occasion = item.occasion
-        val description = item.description
-        val isFavorite = item.isFavorite
+
+        var storagePath = item.imageStoragePath.orEmpty()
+        var downloadUrl = item.imageUrl.orEmpty()
         val imageUri = item.imageUri.orEmpty()
-        val catalogAssetName = item.catalogAssetName
-
-        var storagePath = ""
-        var downloadUrl = ""
-
         if (imageUri.isNotBlank()) {
+            val storageRef = storage.reference.child("wardrobe/$uid/$remoteId.jpg")
+            val uri = if (imageUri.startsWith("content://") || imageUri.startsWith("file://")) {
+                Uri.parse(imageUri)
+            } else {
+                val file = File(imageUri)
+                require(file.isFile) { "The local wardrobe image could not be found." }
+                Uri.fromFile(file)
+            }
+            uploadProgress.value = 0f
             try {
-                val storageRef = storage.reference.child("wardrobe/$userId/${remoteId}.jpg")
-                if (imageUri.startsWith("content://") || imageUri.startsWith("file://")) {
-                    storageRef.putFile(Uri.parse(imageUri)).await()
-                } else {
-                    val file = File(imageUri)
-                    if (file.exists()) {
-                        storageRef.putFile(Uri.fromFile(file)).await()
+                val upload = storageRef.putFile(uri)
+                upload.addOnProgressListener { snapshot ->
+                    uploadProgress.value = if (snapshot.totalByteCount > 0L) {
+                        snapshot.bytesTransferred.toFloat() / snapshot.totalByteCount.toFloat()
+                    } else {
+                        0f
                     }
                 }
-                downloadUrl = storageRef.downloadUrl.await().toString()
+                upload.await()
                 storagePath = storageRef.path
-            } catch (_: Exception) {
-                // Upload failed - continue without cloud storage
+                downloadUrl = storageRef.downloadUrl.await().toString()
+            } finally {
+                uploadProgress.value = null
             }
         }
 
-        val itemMap = mapOf(
+        val row = mapOf(
             "remoteId" to remoteId,
-            "name" to name,
-            "category" to category,
+            "ownerUid" to uid,
+            "name" to item.name,
+            "category" to item.category,
             "subcategory" to item.subcategory,
-            "color" to color,
-            "pattern" to pattern,
-            "brand" to brand,
-            "size" to size,
-            "season" to season,
-            "occasion" to occasion,
-            "description" to description,
-            "isFavorite" to isFavorite,
+            "color" to item.color,
+            "pattern" to item.pattern,
+            "brand" to item.brand,
+            "size" to item.size,
+            "season" to item.season,
+            "occasion" to item.occasion,
+            "description" to item.description,
+            "style" to item.style,
+            "formality" to item.formality,
+            "formalityScore" to item.formalityScore,
+            "fabric" to item.fabric,
+            "isFavorite" to item.isFavorite,
             "imageUrl" to downloadUrl,
             "imageStoragePath" to storagePath,
-            "catalogAssetName" to catalogAssetName,
+            "catalogAssetName" to item.catalogAssetName,
+            "collection" to item.collection,
+            "wearCount" to item.wearCount,
+            "lastWornDate" to item.lastWornDate,
             "createdAt" to item.createdAt,
             "updatedAt" to item.updatedAt
         )
-
-        val collection = firestore.collection("wardrobe_items")
-        val document = collection.document(userId)
-        document.set(itemMap).await()
+        val document = firestore.collection(COLLECTION_NAME).document(uid)
+        firestore.runTransaction { transaction ->
+            val data = transaction.get(document).data.orEmpty()
+            val rows = data[ITEMS_FIELD].asRecordList().toMutableList()
+            rows.removeAll { it["remoteId"]?.toString() == remoteId }
+            rows.add(row)
+            transaction.set(document, data + (ITEMS_FIELD to rows))
+        }.await()
 
         return CloudImageResult(storagePath = storagePath, downloadUrl = downloadUrl)
     }
 
     suspend fun delete(item: ClothingItem) {
-        val userId = auth.currentUser?.uid.orEmpty()
+        val uid = auth.currentUser?.uid.orEmpty()
         val remoteId = item.remoteId.orEmpty()
-        if (remoteId.isNotBlank() && userId.isNotBlank()) {
-            runCatching {
-                val storageRef = storage.reference.child("wardrobe/$userId/wardrobe_$remoteId.jpg")
-                storageRef.delete().await()
-            }
-            val collection = firestore.collection("wardrobe_items")
-            val document = collection.document(userId)
-            document.update("items", FieldValue.arrayRemove(mapOf("remoteId" to remoteId))).await()
+        if (uid.isBlank() || item.ownerUid != uid || remoteId.isBlank()) return
+
+        val storagePath = item.imageStoragePath.orEmpty()
+        if (storagePath.isNotBlank()) {
+            runCatching { storage.reference.child(storagePath).delete().await() }
         }
+
+        val document = firestore.collection(COLLECTION_NAME).document(uid)
+        firestore.runTransaction { transaction ->
+            val data = transaction.get(document).data.orEmpty()
+            val rows = data[ITEMS_FIELD].asRecordList()
+                .filterNot { it["remoteId"]?.toString() == remoteId }
+            transaction.set(document, data + (ITEMS_FIELD to rows))
+        }.await()
     }
 
     suspend fun downloadImage(storagePath: String, destination: File) {
-        val ref = storage.reference.child(storagePath)
-        ref.getFile(destination).await()
+        require(storagePath.isNotBlank()) { "Image storage path is empty." }
+        storage.reference.child(storagePath).getFile(destination).await()
+    }
+
+    private fun Any?.asRecordList(): List<Map<String, Any?>> =
+        (this as? List<*>).orEmpty().mapNotNull { value ->
+            (value as? Map<*, *>)?.entries?.mapNotNull { entry ->
+                val key = entry.key as? String ?: return@mapNotNull null
+                key to entry.value
+            }?.toMap()
+        }
+
+    private companion object {
+        const val COLLECTION_NAME = "wardrobe_items"
+        const val ITEMS_FIELD = "items"
     }
 }

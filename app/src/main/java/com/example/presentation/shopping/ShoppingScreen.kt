@@ -35,8 +35,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lightbulb
@@ -98,6 +98,16 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
 @Composable
+fun EmptyShopScreen() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkNavyBg)
+            .testTag("shop_screen_empty")
+    )
+}
+
+@Composable
 fun ShoppingScreen(
     viewModel: ShoppingViewModel? = null,
     onNavigateToProfile: () -> Unit = {},
@@ -152,7 +162,7 @@ fun ShoppingScreen(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "YOUR STYLE ASSISTANT",
+                        text = "WEARWISE AI FASHION ASSISTANT",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 1.5.sp,
@@ -188,7 +198,7 @@ fun ShoppingScreen(
                         )
                     }
                     IconButton(
-                        onClick = { viewModel.clearChat() },
+                        onClick = viewModel::clearChat,
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
@@ -199,18 +209,16 @@ fun ShoppingScreen(
                         )
                     }
                 }
-                if (showCloseButton || viewModel != null) {
-                    IconButton(
-                        onClick = if (showCloseButton) onNavigateBack else onNavigateToProfile,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (showCloseButton) Icons.Default.Close else Icons.Default.Person,
-                            contentDescription = if (showCloseButton) "Close assistant" else "Profile",
-                            tint = TextMuted,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                IconButton(
+                    onClick = if (showCloseButton) onNavigateBack else onNavigateToProfile,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = if (showCloseButton) Icons.Default.Close else Icons.Default.Person,
+                        contentDescription = if (showCloseButton) "Close assistant" else "Profile",
+                        tint = TextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
@@ -576,23 +584,13 @@ private fun LoadingBubble() {
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "Checking your saved wardrobe...",
+                    text = "WearWise AI is preparing a wardrobe response...",
                     color = TextSecondary,
                     fontSize = 13.sp
                 )
             }
         }
     }
-}
-
-@Composable
-fun EmptyShopScreen() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DarkNavyBg)
-            .testTag("shop_screen_empty")
-    )
 }
 
 @Composable
@@ -892,30 +890,12 @@ fun ShoppingWishlistScreen(
     }
 }
 
-data class ShoppingExpenseSummary(
-    val totalSpent: Double = 0.0,
-    val purchasedItemCount: Int = 0,
-    val categoryBreakdown: Map<String, Double> = emptyMap()
+internal data class ShoppingExpenseSummary(
+    val purchasedItemCount: Int = 0
 )
 
-fun summarizePurchases(purchasedItems: List<ShoppingItem>): ShoppingExpenseSummary {
-    val totalSpent = purchasedItems.sumOf { item ->
-        (item.actualPrice ?: item.estimatedPrice).coerceAtLeast(0.0) * item.quantity.coerceAtLeast(1)
-    }
-    val count = purchasedItems.sumOf { item -> item.quantity.coerceAtLeast(1) }
-    val categoryBreakdown = purchasedItems
-        .groupBy { it.category.ifBlank { "Other" } }
-        .mapValues { (_, items) ->
-            items.sumOf { item ->
-                (item.actualPrice ?: item.estimatedPrice).coerceAtLeast(0.0) * item.quantity.coerceAtLeast(1)
-            }
-        }
-    return ShoppingExpenseSummary(
-        totalSpent = totalSpent,
-        purchasedItemCount = count,
-        categoryBreakdown = categoryBreakdown
-    )
-}
+internal fun summarizePurchases(items: List<ShoppingItem>): ShoppingExpenseSummary =
+    ShoppingExpenseSummary(purchasedItemCount = items.sumOf { it.quantity.coerceAtLeast(1) })
 
 internal fun filterShoppingItems(
     items: List<ShoppingItem>,

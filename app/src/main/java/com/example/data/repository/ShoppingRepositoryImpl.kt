@@ -5,7 +5,12 @@ import com.example.data.local.AppDatabase
 import com.example.data.remote.GroqChatClient
 import com.example.data.mapper.toDomain
 import com.example.data.mapper.toEntity
+import com.example.data.remote.GeminiClient
+import com.example.data.remote.GeminiContent
+import com.example.data.remote.GeminiGenerateContentRequest
+import com.example.data.remote.GeminiPart
 import com.example.data.remote.ShoppingCloudStore
+import com.example.data.remote.generateTextContent
 import com.example.domain.model.ClothingItem
 import com.example.domain.model.ShoppingAnalysis
 import com.example.domain.model.ShoppingBudget
@@ -29,6 +34,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import java.util.UUID
 import kotlin.math.min
 
@@ -38,6 +44,12 @@ class ShoppingRepositoryImpl(
     private val connectivity: Flow<Boolean>,
     private val apiKeyManager: ApiKeyManager? = null
 ) : ShoppingRepository {
+    constructor(
+        database: AppDatabase,
+        apiKeyManager: ApiKeyManager,
+        cloudStore: ShoppingCloudStore,
+        connectivity: Flow<Boolean>
+    ) : this(database, cloudStore, connectivity, apiKeyManager)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _syncMessage = MutableStateFlow<String?>(null)
     override val syncMessage: StateFlow<String?> = _syncMessage.asStateFlow()
@@ -104,13 +116,124 @@ class ShoppingRepositoryImpl(
         weather: String?,
         focusCategory: String?,
         feedback: Map<String, List<Pair<String, Int>>>
-    ): ShoppingAnalysis = ShoppingRecommendationEngine.analyze(
-        wardrobe, profile, budget, currency, occasion, weather, focusCategory, feedback
-    )
+    ): ShoppingAnalysis {
+        val localAnalysis = ShoppingRecommendationEngine.analyze(
+            wardrobe, profile, budget, currency, occasion, weather, focusCategory, feedback
+        )
+        if (apiKeyManager?.getEffectiveApiKey().isNullOrBlank()) return localAnalysis
+
+        return try {
+            val analysisRequest = buildString {
+                append("Analyze the wardrobe gaps for the ").append(occasion).append(" occasion. ")
+                append("Give a concise, evidence-based summary using only the supplied wardrobe and profile. ")
+                append("Do not invent specific products, brands, store links, or market prices. ")
+                append("Budget is a planning limit. Keep recommendations as categories and wardrobe guidance. ")
+                if (!focusCategory.isNullOrBlank()) append("Focus on ").append(focusCategory).append(". ")
+                if (feedback.isNotEmpty()) append("Available outfit preference feedback categories: ").append(feedback.keys.joinToString()).append(". ")
+            }
+            val aiSummary = requestAiReply(
+                question = analysisRequest,
+                history = emptyList(),
+                wardrobe = wardrobe,
+                profile = profile,
+                budget = budget,
+                currency = currency,
+                occasion = occasion,
+                weather = weather,
+                focusCategory = focusCategory
+            )
+            localAnalysis.copy(summary = aiSummary)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            localAnalysis
+        }
+    }
 
     override suspend fun chat(
         question: String,
         history: List<ShoppingChatMessage>,
+        wardrobe: List<ClothingItem>,
+        profile: UserProfile?,
+        budget: Double,
+        currency: String,
+        occasion: String,
+        weather: String?,
+        focusCategory: String?
+    ): String {
+        val apiKey = apiKeyManager?.getEffectiveApiKey()?.trim().orEmpty()
+        if (apiKey.isBlank()) {
+            return localChatResponse(question, wardrobe, profile, budget, currency, occasion, weather, focusCategory)
+        }
+        return try {
+            requestAiReply(question, history, wardrobe, profile, budget, currency, occasion, weather, focusCategory)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            throw IllegalStateException(
+                GeminiClient.describeConnectionFailure(error, apiKey, "shopping assistant"),
+                error
+            )
+        }
+    }
+
+    private suspend fun requestAiReply(
+        question: String,
+        history: List<ShoppingChatMessage>,
+        wardrobe: List<ClothingItem>,
+        profile: UserProfile?,
+        budget: Double,
+        currency: String,
+        occasion: String,
+        weather: String?,
+        focusCategory: String?
+    ): String {
+        val apiKey = apiKeyManager?.getEffectiveApiKey()?.trim().orEmpty()
+        require(apiKey.isNotBlank()) { "Configure a Gemini API key in Profile settings to use AI shopping assistance." }
+        val wardrobeContext = wardrobe.take(60).joinToString("\n") { item ->
+            "- ${item.name} (${item.category}${item.subcategory.takeIf(String::isNotBlank)?.let { ", $it" }.orEmpty()}, " +
+                "color ${item.color}, style ${item.style}, season ${item.season}, formality ${item.formality})"
+        }.ifBlank { "No wardrobe items are saved." }
+        val profileContext = profile?.let {
+            listOf(it.stylePreferences.joinToString(), it.favoriteColors.joinToString(), it.colorSeason)
+                .filter(String::isNotBlank).joinToString("; ")
+        }.orEmpty().ifBlank { "No additional profile preferences." }
+        val systemInstruction = GeminiContent(
+            parts = listOf(
+                GeminiPart(
+                    text = "You are WearWise, a wardrobe and shopping planning assistant. Use only the context below. " +
+                        "Never claim a live store catalog, exact product availability, brand, price, or purchase link. " +
+                        "Clearly label suggestions and do not invent user data. Respect the user's budget as a planning limit.\n" +
+                        "Occasion: $occasion\nWeather: ${weather.orEmpty()}\nFocus category: ${focusCategory.orEmpty()}\n" +
+                        "Budget: $currency ${"%.2f".format(java.util.Locale.US, budget.coerceAtLeast(0.0))}\n" +
+                        "Profile preferences: $profileContext\nWardrobe:\n$wardrobeContext"
+                )
+            )
+        )
+        val contents = history.takeLast(12).map { message ->
+            GeminiContent(
+                parts = listOf(GeminiPart(text = message.text)),
+                role = if (message.isUser) "user" else "model"
+            )
+        } + GeminiContent(parts = listOf(GeminiPart(text = question)), role = "user")
+        val response = withTimeout(30_000L) {
+            GeminiClient.apiService.generateTextContent(
+                apiKey,
+                GeminiGenerateContentRequest(
+                    contents = contents,
+                    systemInstruction = systemInstruction
+                )
+            )
+        }
+        return response.candidates.orEmpty()
+            .flatMap { it.content?.parts.orEmpty() }
+            .mapNotNull { it.text?.trim()?.takeIf(String::isNotEmpty) }
+            .joinToString("\n")
+            .ifBlank { throw IllegalStateException("Gemini returned an empty response. Please try again.") }
+    }
+
+    private suspend fun localChatResponse(
+        question: String,
         wardrobe: List<ClothingItem>,
         profile: UserProfile?,
         budget: Double,
@@ -132,20 +255,13 @@ class ShoppingRepositoryImpl(
             .sumOf { (it.actualPrice ?: it.estimatedPrice).coerceAtLeast(0.0) * it.quantity.coerceAtLeast(1) }
         val remainingBudget = (budget - spent).coerceAtLeast(0.0)
         val analysis = ShoppingRecommendationEngine.analyze(
-            wardrobe = wardrobe,
-            profile = profile,
-            budget = remainingBudget,
-            currency = currency,
-            occasion = occasion,
-            weather = weather,
-            focusCategory = focusCategory,
-            feedback = emptyMap()
+            wardrobe, profile, remainingBudget, currency, occasion, weather, focusCategory, emptyMap()
         )
         val availableRecommendations = analysis.recommendations.filterNot { recommendation ->
             savedShoppingItems.any { saved ->
                 (saved.status.equals("NEEDED", true) || saved.status.equals("PURCHASED", true)) &&
                     saved.category.isNotBlank() &&
-                        (saved.category.equals(recommendation.category, true) ||
+                    (saved.category.equals(recommendation.category, true) ||
                         saved.category.contains(recommendation.category, true) ||
                         recommendation.category.contains(saved.category, true))
             }

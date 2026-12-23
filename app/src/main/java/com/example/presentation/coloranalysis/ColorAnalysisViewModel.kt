@@ -65,8 +65,8 @@ class ColorAnalysisViewModel(
                         skinUndertone = profile.skinUndertone,
                         hairColorAnalyzed = profile.hairColorAnalyzed,
                         eyeColorAnalyzed = profile.eyeColorAnalyzed,
-                        recommendedColors = parseSwatches(profile.recommendedColors),
-                        colorsToAvoid = parseSwatches(profile.colorsToAvoid),
+                        recommendedColors = parseSwatches(profile.recommendedColors, profile.recommendedColorHexes),
+                        colorsToAvoid = parseSwatches(profile.colorsToAvoid, profile.colorsToAvoidHexes),
                         rationale = profile.colorAnalysisRationale
                     )
                 }
@@ -224,8 +224,10 @@ class ColorAnalysisViewModel(
                     skinUndertone = state.skinUndertone,
                     hairColorAnalyzed = state.hairColorAnalyzed,
                     eyeColorAnalyzed = state.eyeColorAnalyzed,
-                    recommendedColors = state.recommendedColors.map { "${it.name}:${it.hex}" },
-                    colorsToAvoid = state.colorsToAvoid.map { "${it.name}:${it.hex}" },
+                    recommendedColors = state.recommendedColors.map { it.name },
+                    recommendedColorHexes = state.recommendedColors.map { it.hex },
+                    colorsToAvoid = state.colorsToAvoid.map { it.name },
+                    colorsToAvoidHexes = state.colorsToAvoid.map { it.hex },
                     colorAnalysisRationale = state.rationale,
                     colorAnalysisPhotoPath = state.photoPath,
                     updatedAt = System.currentTimeMillis()
@@ -357,14 +359,15 @@ class ColorAnalysisViewModel(
             }
             .distinctBy { it.hex.uppercase() }
 
-    private fun parseSwatches(rawList: List<String>): List<ColorSwatch> {
-        return rawList.map { item ->
-            if (item.contains(":")) {
-                val parts = item.split(":")
-                ColorSwatch(parts[0].trim(), parts[1].trim())
-            } else {
-                ColorSwatch(item, "#4A3B5C")
-            }
+    private fun parseSwatches(names: List<String>, hexes: List<String>): List<ColorSwatch> =
+        names.mapIndexed { index, rawName ->
+            val embeddedSeparator = rawName.lastIndexOf(':')
+            val name = if (embeddedSeparator > 0) rawName.substring(0, embeddedSeparator).trim() else rawName.trim()
+            val hex = hexes.getOrNull(index)?.trim()
+                ?.takeIf { it.matches(Regex("^#?(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")) }
+                ?: rawName.takeIf { embeddedSeparator > 0 }?.substring(embeddedSeparator + 1)?.trim()
+                    ?.takeIf { it.matches(Regex("^#?(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")) }
+                ?: "#4A3B5C"
+            ColorSwatch(name, if (hex.startsWith('#')) hex.uppercase() else "#${hex.uppercase()}")
         }
-    }
 }
