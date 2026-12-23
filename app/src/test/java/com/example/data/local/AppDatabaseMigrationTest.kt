@@ -8,6 +8,7 @@ import com.example.data.local.entity.ClothingItemEntity
 import com.example.data.local.entity.ShoppingItemEntity
 import com.example.data.local.entity.UserProfileEntity
 import com.example.data.local.entity.WeeklyScheduleEntity
+import com.example.data.local.entity.TripEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -25,8 +26,8 @@ class AppDatabaseMigrationTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test
-    fun `version 16 to 22 preserves personal color data and migrates later fields`() = runBlocking {
-        val name = "migration_16_to_22.db"
+    fun `version 16 to 23 preserves personal color data and migrates later fields`() = runBlocking {
+        val name = "migration_16_to_23.db"
         try {
             createCurrentDatabase(name).withDatabase { database ->
                 seedRepresentativeRows(database)
@@ -35,7 +36,7 @@ class AppDatabaseMigrationTest {
 
             createCurrentDatabase(name).withDatabase { database ->
                 val sqlite = database.openHelper.writableDatabase
-                assertEquals(22, userVersion(sqlite))
+                assertEquals(23, userVersion(sqlite))
 
                 val profile = database.userProfileDao().getUserProfileOnce(ownerUid = "", id = 1L)
                 assertEquals("Amina", profile?.firstName)
@@ -69,8 +70,8 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun `version 21 to 22 adds missing merged columns with preserved defaults`() = runBlocking {
-        val name = "migration_21_to_22.db"
+    fun `version 21 to 23 adds merged columns and preserves defaults`() = runBlocking {
+        val name = "migration_21_to_23.db"
         try {
             createCurrentDatabase(name).withDatabase { database ->
                 seedRepresentativeRows(database)
@@ -79,12 +80,50 @@ class AppDatabaseMigrationTest {
 
             createCurrentDatabase(name).withDatabase { database ->
                 val sqlite = database.openHelper.writableDatabase
-                assertEquals(22, userVersion(sqlite))
+                assertEquals(23, userVersion(sqlite))
                 val profile = database.userProfileDao().getUserProfileOnce(ownerUid = "", id = 1L)
                 assertEquals("Amina", profile?.firstName)
                 assertEquals("", profile?.recommendedColorHexes)
                 assertEquals("", profile?.colorsToAvoidHexes)
                 assertEquals("Men", database.clothingItemDao().getAllClothingItemsSnapshot().single().collection)
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun `version 22 to 23 preserves schedule values and sets the Room default`() = runBlocking {
+        val name = "migration_22_to_23.db"
+        try {
+            createCurrentDatabase(name).withDatabase { database ->
+                seedRepresentativeRows(database)
+            }
+            prepareVersion22FixtureWithoutRoomDefaults(name)
+
+            createCurrentDatabase(name).withDatabase { database ->
+                val sqlite = database.openHelper.writableDatabase
+                assertEquals(23, userVersion(sqlite))
+                val schedule = database.weeklyScheduleDao().getWeeklySchedule().first().single()
+                assertEquals(600, schedule.activityTimeMinutes)
+                assertEquals("540", columnDefault(sqlite, "weekly_schedules", "activityTimeMinutes"))
+
+                val shoppingItem = database.shoppingItemDao().snapshot().single()
+                assertEquals(3, shoppingItem.quantity)
+                assertEquals(19.50, shoppingItem.actualPrice ?: 0.0, 0.0)
+                assertEquals(150L, shoppingItem.purchasedAt)
+                assertFalse(shoppingItem.isDeleted)
+                assertEquals("1", columnDefault(sqlite, "shopping_items", "quantity"))
+                assertEquals("0", columnDefault(sqlite, "shopping_items", "isDeleted"))
+
+                val trip = database.tripDao().observeAll().first().single()
+                assertEquals("Nairobi", trip.destination)
+                assertEquals(-1.28, trip.destinationLat ?: 0.0, 0.0)
+                assertEquals(36.82, trip.destinationLng ?: 0.0, 0.0)
+                assertEquals("Train", trip.transportMode)
+                assertEquals("''", columnDefault(sqlite, "trips", "ownerUid"))
+                assertEquals("NULL", columnDefault(sqlite, "trips", "destinationLat"))
+                assertEquals("'Car'", columnDefault(sqlite, "trips", "transportMode"))
             }
         } finally {
             context.deleteDatabase(name)
@@ -187,6 +226,21 @@ class AppDatabaseMigrationTest {
                 activityTimeMinutes = 600
             )
         )
+        database.tripDao().insert(
+            TripEntity(
+                destination = "Nairobi",
+                departureDate = "2026-12-22",
+                returnDate = "2026-12-24",
+                weatherPreference = "Mild",
+                occasion = "Work",
+                packingListJson = "[]",
+                itineraryJson = "{}",
+                createdAt = 300L,
+                destinationLat = -1.28,
+                destinationLng = 36.82,
+                transportMode = "Train"
+            )
+        )
     }
 
     private fun prepareVersion16Fixture(name: String) {
@@ -209,6 +263,112 @@ class AppDatabaseMigrationTest {
             database.execSQL("ALTER TABLE user_profiles DROP COLUMN colorsToAvoidHexes")
             database.execSQL("ALTER TABLE clothing_items DROP COLUMN collection")
             database.version = 21
+        }
+    }
+
+    private fun prepareVersion22FixtureWithoutRoomDefaults(name: String) {
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { database ->
+            database.execSQL(
+                """
+                CREATE TABLE weekly_schedules_v22 (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    dayOfWeek TEXT NOT NULL,
+                    dateDay INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    weatherForecast TEXT NOT NULL,
+                    formalityBadge TEXT NOT NULL,
+                    outfitTitle TEXT NOT NULL,
+                    outfitSubtitle TEXT NOT NULL,
+                    outfitImageRes INTEGER,
+                    isToday INTEGER NOT NULL,
+                    isWorn INTEGER NOT NULL,
+                    isUnscheduled INTEGER NOT NULL,
+                    dateIso TEXT NOT NULL,
+                    outfitId INTEGER,
+                    occasion TEXT NOT NULL,
+                    reminderEnabled INTEGER NOT NULL,
+                    reminderTimeMinutes INTEGER NOT NULL,
+                    activityTimeMinutes INTEGER NOT NULL,
+                    notes TEXT NOT NULL,
+                    wornAtEpochMillis INTEGER,
+                    ownerUid TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            val columns = "id, dayOfWeek, dateDay, title, weatherForecast, formalityBadge, " +
+                "outfitTitle, outfitSubtitle, outfitImageRes, isToday, isWorn, isUnscheduled, " +
+                "dateIso, outfitId, occasion, reminderEnabled, reminderTimeMinutes, " +
+                "activityTimeMinutes, notes, wornAtEpochMillis, ownerUid"
+            database.execSQL(
+                "INSERT INTO weekly_schedules_v22 ($columns) SELECT $columns FROM weekly_schedules"
+            )
+            database.execSQL("DROP TABLE weekly_schedules")
+            database.execSQL("ALTER TABLE weekly_schedules_v22 RENAME TO weekly_schedules")
+
+            database.execSQL(
+                """
+                CREATE TABLE shopping_items_v22 (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    remoteId TEXT,
+                    ownerUid TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    estimatedPrice REAL NOT NULL,
+                    currency TEXT NOT NULL,
+                    shoppingUrl TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    priority TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    favorite INTEGER NOT NULL,
+                    quantity INTEGER NOT NULL,
+                    actualPrice REAL,
+                    purchasedAt INTEGER,
+                    isDeleted INTEGER NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    updatedAt INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            val shoppingColumns = "id, remoteId, ownerUid, name, category, estimatedPrice, currency, " +
+                "shoppingUrl, reason, priority, status, favorite, quantity, actualPrice, purchasedAt, " +
+                "isDeleted, createdAt, updatedAt"
+            database.execSQL(
+                "INSERT INTO shopping_items_v22 ($shoppingColumns) SELECT $shoppingColumns FROM shopping_items"
+            )
+            database.execSQL("DROP TABLE shopping_items")
+            database.execSQL("ALTER TABLE shopping_items_v22 RENAME TO shopping_items")
+
+            database.execSQL(
+                """
+                CREATE TABLE trips_v22 (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    destination TEXT NOT NULL,
+                    departureDate TEXT NOT NULL,
+                    returnDate TEXT NOT NULL,
+                    weatherPreference TEXT NOT NULL,
+                    occasion TEXT NOT NULL,
+                    packingListJson TEXT NOT NULL,
+                    itineraryJson TEXT NOT NULL,
+                    ownerUid TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    destinationLat REAL,
+                    destinationLng REAL,
+                    repackingAlert TEXT NOT NULL,
+                    originLat REAL,
+                    originLng REAL,
+                    travelDistanceKm REAL,
+                    travelDurationHours REAL,
+                    transportMode TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            val tripColumns = "id, destination, departureDate, returnDate, weatherPreference, occasion, " +
+                "packingListJson, itineraryJson, ownerUid, createdAt, destinationLat, destinationLng, " +
+                "repackingAlert, originLat, originLng, travelDistanceKm, travelDurationHours, transportMode"
+            database.execSQL("INSERT INTO trips_v22 ($tripColumns) SELECT $tripColumns FROM trips")
+            database.execSQL("DROP TABLE trips")
+            database.execSQL("ALTER TABLE trips_v22 RENAME TO trips")
+            database.version = 22
         }
     }
 
@@ -272,6 +432,20 @@ class AppDatabaseMigrationTest {
         database.query(query).use { cursor ->
             check(cursor.moveToFirst())
             cursor.getInt(0)
+        }
+
+    private fun columnDefault(database: SupportSQLiteDatabase, table: String, column: String): String? =
+        database.query("PRAGMA table_info(`$table`)").use { cursor ->
+            val nameIndex = cursor.getColumnIndexOrThrow("name")
+            val defaultIndex = cursor.getColumnIndexOrThrow("dflt_value")
+            var value: String? = null
+            while (cursor.moveToNext()) {
+                if (cursor.getString(nameIndex) == column) {
+                    value = if (cursor.isNull(defaultIndex)) null else cursor.getString(defaultIndex)
+                    break
+                }
+            }
+            value
         }
 
     private fun assertCompositePrimaryKey(database: SupportSQLiteDatabase, table: String, expected: List<String>) {

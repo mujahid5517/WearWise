@@ -4,6 +4,7 @@ import android.net.Uri
 import com.example.domain.model.CommunityComment
 import com.example.domain.model.CommunityPost
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -192,6 +193,17 @@ class CommunityRepository(
                 }
             }.awaitAll().filter { (_, liked) -> liked }.mapTo(mutableSetOf()) { (postId, _) -> postId }
         }
+    }
+
+    suspend fun getEngagementCounts(postIds: List<String>): Map<String, Pair<Int?, Int>> = coroutineScope {
+        postIds.distinct().take(FEED_PAGE_SIZE.toInt()).map { postId ->
+            async {
+                val commentCount = posts.document(postId).collection(COMMENTS)
+                    .count().get(AggregateSource.SERVER).await().count.toInt()
+                // Like documents are intentionally not listable; total likes need a trusted counter.
+                postId to (null to commentCount)
+            }
+        }.awaitAll().toMap()
     }
 
     suspend fun toggleLike(postId: String): Boolean {

@@ -18,6 +18,8 @@ data class CommunityUiState(
     val posts: List<CommunityPost> = emptyList(),
     val commentsByPost: Map<String, List<CommunityComment>> = emptyMap(),
     val likedPostIds: Set<String> = emptySet(),
+    val engagementCountsByPost: Map<String, Pair<Int?, Int>> = emptyMap(),
+    val pendingLikePostIds: Set<String> = emptySet(),
     val expandedCommentPostIds: Set<String> = emptySet(),
     val isLoading: Boolean = true,
     val feedError: Boolean = false,
@@ -47,8 +49,19 @@ class CommunityViewModel(private val repository: CommunityRepository) : ViewMode
                 }
                 .collect { posts ->
                     _uiState.update { it.copy(posts = posts, isLoading = false, feedError = false) }
+                    val postIds = posts.map(CommunityPost::id)
                     try {
-                        val likedIds = repository.getLikedPostIds(posts.map(CommunityPost::id))
+                        val counts = repository.getEngagementCounts(postIds)
+                        _uiState.update { it.copy(engagementCountsByPost = counts) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        _uiState.update {
+                            it.copy(message = error.message ?: "Could not load community counts.")
+                        }
+                    }
+                    try {
+                        val likedIds = repository.getLikedPostIds(postIds)
                         _uiState.update { it.copy(likedPostIds = likedIds) }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -108,16 +121,61 @@ class CommunityViewModel(private val repository: CommunityRepository) : ViewMode
     }
 
     fun toggleLike(postId: String) {
+        val current = _uiState.value
+        if (postId in current.pendingLikePostIds) return
+        val wasLiked = postId in current.likedPostIds
+        val previousCount = current.engagementCountsByPost[postId]?.first
+        val desiredLiked = !wasLiked
+        _uiState.update { state ->
+            val oldCounts = state.engagementCountsByPost[postId]
+            state.copy(
+                likedPostIds = if (desiredLiked) state.likedPostIds + postId else state.likedPostIds - postId,
+                engagementCountsByPost = if (oldCounts == null) state.engagementCountsByPost else {
+                    state.engagementCountsByPost + (postId to (oldCounts.first?.let { (it + if (desiredLiked) 1 else -1).coerceAtLeast(0) } to oldCounts.second))
+                },
+                pendingLikePostIds = state.pendingLikePostIds + postId
+            )
+        }
         viewModelScope.launch {
             try {
-                val liked = repository.toggleLike(postId)
+                val confirmedLiked = repository.toggleLike(postId)
                 _uiState.update { state ->
-                    state.copy(likedPostIds = if (liked) state.likedPostIds + postId else state.likedPostIds - postId)
+                    val currentLiked = postId in state.likedPostIds
+                    val counts = state.engagementCountsByPost[postId]
+                    state.copy(
+                        likedPostIds = if (confirmedLiked) state.likedPostIds + postId else state.likedPostIds - postId,
+                        engagementCountsByPost = if (counts == null || currentLiked == confirmedLiked) state.engagementCountsByPost else {
+                            state.engagementCountsByPost + (postId to (counts.first?.let { (it + if (confirmedLiked) 1 else -1).coerceAtLeast(0) } to counts.second))
+                        },
+                        pendingLikePostIds = state.pendingLikePostIds - postId
+                    )
                 }
             } catch (cancelled: CancellationException) {
+                _uiState.update { state ->
+                    state.copy(
+                        likedPostIds = if (wasLiked) state.likedPostIds + postId else state.likedPostIds - postId,
+                        engagementCountsByPost = previousCount?.let { count ->
+                            val currentCounts = state.engagementCountsByPost[postId]
+                            if (currentCounts == null) state.engagementCountsByPost
+                            else state.engagementCountsByPost + (postId to (count to currentCounts.second))
+                        } ?: state.engagementCountsByPost,
+                        pendingLikePostIds = state.pendingLikePostIds - postId
+                    )
+                }
                 throw cancelled
             } catch (error: Exception) {
-                _uiState.update { it.copy(message = error.message ?: "Could not update like.") }
+                _uiState.update { state ->
+                    state.copy(
+                        likedPostIds = if (wasLiked) state.likedPostIds + postId else state.likedPostIds - postId,
+                        engagementCountsByPost = previousCount?.let { count ->
+                            val currentCounts = state.engagementCountsByPost[postId]
+                            if (currentCounts == null) state.engagementCountsByPost
+                            else state.engagementCountsByPost + (postId to (count to currentCounts.second))
+                        } ?: state.engagementCountsByPost,
+                        pendingLikePostIds = state.pendingLikePostIds - postId,
+                        message = error.message ?: "Could not update like."
+                    )
+                }
             }
         }
     }
@@ -150,6 +208,12 @@ class CommunityViewModel(private val repository: CommunityRepository) : ViewMode
         viewModelScope.launch {
             try {
                 repository.addComment(postId, text)
+                _uiState.update { state ->
+                    val counts = state.engagementCountsByPost[postId]
+                    if (counts == null) state else state.copy(
+                        engagementCountsByPost = state.engagementCountsByPost + (postId to (counts.first to counts.second + 1))
+                    )
+                }
                 loadComments(postId)
             } catch (cancelled: CancellationException) {
                 throw cancelled

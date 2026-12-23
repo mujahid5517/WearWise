@@ -487,7 +487,7 @@ fun ShoppingWishlistScreen(
         sortOrder = sortOrder
     )
     val purchasedItems = purchaseHistory
-    val expenseSummary = summarizePurchases(purchasedItems)
+    val purchaseCount = purchasedItems.sumOf { it.quantity.coerceAtLeast(1) }
     val spent = purchasedItems.filter { it.currency.equals(uiState.currency, true) }
         .sumOf { (it.actualPrice ?: it.estimatedPrice).coerceAtLeast(0.0) * it.quantity.coerceAtLeast(1) }
     val categoryTotals = purchasedItems.filter { it.currency.equals(uiState.currency, true) }
@@ -551,7 +551,7 @@ fun ShoppingWishlistScreen(
                     currency = uiState.currency,
                     budget = uiState.budget,
                     spent = spent,
-                    purchaseCount = expenseSummary.purchasedItemCount,
+                    purchaseCount = purchaseCount,
                     categoryTotals = categoryTotals,
                     otherCurrencyTotals = otherCurrencyTotals,
                     purchases = purchasedItems,
