@@ -754,6 +754,13 @@ fun ShoppingWishlistScreen(
     }
 }
 
+internal data class ShoppingExpenseSummary(
+    val purchasedItemCount: Int = 0
+)
+
+internal fun summarizePurchases(items: List<ShoppingItem>): ShoppingExpenseSummary =
+    ShoppingExpenseSummary(purchasedItemCount = items.sumOf { it.quantity.coerceAtLeast(1) })
+
 internal fun filterShoppingItems(
     items: List<ShoppingItem>,
     query: String,

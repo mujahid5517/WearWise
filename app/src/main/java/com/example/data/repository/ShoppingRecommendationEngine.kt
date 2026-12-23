@@ -32,26 +32,8 @@ internal object ShoppingRecommendationEngine {
                 feedback["likedColors"].orEmpty().sortedByDescending { it.second }.map { it.first }
             )
             .filter(String::isNotBlank)
-        val categoryCounts = wardrobe.groupingBy { normalizeCategory(it.category) }.eachCount()
-        val wardrobeSummary = categoryCounts.entries
-            .sortedByDescending { it.value }
-            .joinToString { "${it.value} ${it.key}" }
-            .ifBlank { "0 items" }
-
-        val duplicateNotes = mutableListOf<String>()
-        val groupedDuplicates = wardrobe.groupBy {
-            "${it.category.trim().lowercase()}_${it.color.trim().lowercase()}_${it.style.trim().lowercase()}"
-        }
-        groupedDuplicates.forEach { (_, items) ->
-            if (items.size > 1) {
-                val first = items.first()
-                duplicateNotes.add("Multiple (${items.size}) similar ${first.color} ${first.category} (${first.style}) items found.")
-            }
-        }
-
-        val preferredColors = (profile?.recommendedColors.orEmpty() + profile?.favoriteColors.orEmpty())
-            .filter { it.isNotBlank() }
             .distinct()
+
         val avoidedColors = (
             profile?.colorsToAvoid.orEmpty() +
                 profile?.avoidedColors.orEmpty() +
@@ -59,12 +41,14 @@ internal object ShoppingRecommendationEngine {
             )
             .map(String::lowercase)
             .toSet()
+
         val feedbackStyle = feedback["likedStyles"].orEmpty()
             .maxByOrNull { it.second }?.first
             .orEmpty()
         val preferredStyle = feedbackStyle.takeIf(String::isNotBlank)
             ?: profile?.stylePreferences?.firstOrNull(String::isNotBlank)
             ?: "Smart Casual"
+
         val defaultColor = preferredColors.firstOrNull { it.lowercase() !in avoidedColors } ?: "Versatile neutral"
         val availableBudget = budget.coerceAtLeast(0.0)
         val categoryBudget = if (recommendationCategories.isEmpty()) 0.0 else availableBudget / recommendationCategories.size
@@ -109,6 +93,7 @@ internal object ShoppingRecommendationEngine {
                 val item = items.first()
                 "Multiple (${items.size}) similar ${item.color} ${item.category} (${item.style}) items found."
             }
+
         val categorySummary = counts.entries
             .sortedByDescending { it.value }
             .joinToString { "${it.value} ${it.key}" }

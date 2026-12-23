@@ -476,6 +476,8 @@ abstract class AppDatabase : RoomDatabase() {
                     "wearwise_db"
                 )
                     .addMigrations(*ALL_MIGRATIONS)
+                    .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
+                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instance
                 instance

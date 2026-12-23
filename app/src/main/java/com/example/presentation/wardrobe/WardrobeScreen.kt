@@ -97,9 +97,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONObject
 
 data class WardrobeSuggestion(
@@ -112,7 +117,19 @@ data class WardrobeSuggestion(
     val brand: String = "",
     val season: String = "All Season",
     val occasion: String = "Everyday",
-    val description: String
+    val description: String,
+    val fabric: String = "",
+    val requiresReview: Boolean = false
+)
+
+enum class BatchRecognitionStatus { QUEUED, RECOGNIZING, RECOGNIZED, FAILED, SAVED }
+
+data class BatchRecognitionItem(
+    val id: String,
+    val imagePath: String,
+    val status: BatchRecognitionStatus = BatchRecognitionStatus.QUEUED,
+    val suggestion: WardrobeSuggestion? = null,
+    val error: String? = null
 )
 
 class WardrobeViewModel(
@@ -134,6 +151,9 @@ class WardrobeViewModel(
     val error = _error.asStateFlow()
     private var recognitionJob: Job? = null
     private var recognitionToken = 0L
+    private val _batchItems = MutableStateFlow<List<BatchRecognitionItem>>(emptyList())
+    val batchItems: StateFlow<List<BatchRecognitionItem>> = _batchItems.asStateFlow()
+    private var batchJob: Job? = null
 
     fun clearError() { _error.value = null; _recognitionStatus.value = null }
     fun setError(message: String) { _error.value = message }
@@ -160,6 +180,91 @@ class WardrobeViewModel(
     }
     fun delete(item: ClothingItem) { viewModelScope.launch { manageWardrobeUseCase.deleteItem(item.id) } }
 
+    fun startBatch(paths: List<String>) {
+        batchJob?.cancel()
+        val unique = paths.distinct()
+        _batchItems.value = unique.mapIndexed { index, path -> BatchRecognitionItem("$index:$path", path) }
+        batchJob = viewModelScope.launch {
+            val key = apiKeyManager?.getEffectiveApiKey().orEmpty()
+            if (key.isBlank()) {
+                _batchItems.update { list -> list.map { it.copy(status = BatchRecognitionStatus.FAILED, error = "No Gemini API key is configured.") } }
+                return@launch
+            }
+            val limiter = Semaphore(2)
+            _batchItems.value.map { item ->
+                async(Dispatchers.IO) {
+                    limiter.withPermit { recognizeBatchItem(item, key) }
+                }
+            }.awaitAll()
+        }
+    }
+
+    fun addBatchPaths(paths: List<String>) {
+        val newPaths = paths.filterNot { path -> _batchItems.value.any { it.imagePath == path } }.distinct()
+        if (newPaths.isEmpty()) return
+        val added = newPaths.mapIndexed { index, path -> BatchRecognitionItem("${System.nanoTime()}:$index:$path", path) }
+        _batchItems.update { it + added }
+        val key = apiKeyManager?.getEffectiveApiKey().orEmpty()
+        if (key.isNotBlank()) {
+            viewModelScope.launch {
+                val limiter = Semaphore(2)
+                added.map { item -> async(Dispatchers.IO) { limiter.withPermit { recognizeBatchItem(item, key) } } }.awaitAll()
+            }
+        }
+    }
+
+    private suspend fun recognizeBatchItem(item: BatchRecognitionItem, key: String) {
+        _batchItems.update { list -> list.map { if (it.id == item.id) it.copy(status = BatchRecognitionStatus.RECOGNIZING, error = null) else it } }
+        try {
+            val image = fileStore?.encodeForApi(item.imagePath) ?: error("The image could not be read.")
+            val prompt = batchRecognitionPrompt()
+            val result = GeminiClient.analyzeClothing(key, prompt, image.mimeType, image.base64Data)
+            val suggestion = parseWardrobeSuggestion(result)
+            _batchItems.update { list -> list.map { if (it.id == item.id) it.copy(status = BatchRecognitionStatus.RECOGNIZED, suggestion = suggestion) else it } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val message = GeminiClient.describeConnectionFailure(e, key, "clothing recognition")
+            _batchItems.update { list -> list.map { if (it.id == item.id) it.copy(status = BatchRecognitionStatus.FAILED, error = message) else it } }
+        }
+    }
+
+    fun retryBatch(id: String) {
+        val item = _batchItems.value.firstOrNull { it.id == id } ?: return
+        val key = apiKeyManager?.getEffectiveApiKey().orEmpty()
+        if (key.isBlank()) {
+            _batchItems.update { list -> list.map { if (it.id == id) it.copy(error = "No Gemini API key is configured.") else it } }
+            return
+        }
+        viewModelScope.launch { recognizeBatchItem(item, key) }
+    }
+
+    fun removeBatch(id: String) { _batchItems.update { it.filterNot { item -> item.id == id } } }
+    fun updateBatchSuggestion(id: String, suggestion: WardrobeSuggestion) {
+        _batchItems.update { list -> list.map { if (it.id == id) it.copy(status = BatchRecognitionStatus.RECOGNIZED, suggestion = suggestion, error = null) else it } }
+    }
+    fun clearBatch() { batchJob?.cancel(); batchJob = null; _batchItems.value = emptyList() }
+
+    fun saveBatch(items: List<BatchRecognitionItem>, onDone: (Int, List<String>) -> Unit) {
+        viewModelScope.launch {
+            val failures = mutableListOf<String>()
+            var saved = 0
+            items.forEach { batch ->
+                val suggestion = batch.suggestion
+                if (suggestion == null || suggestion.requiresReview || suggestion.category.isBlank() || suggestion.subcategory.isBlank()) {
+                    failures += "${suggestion?.name ?: "Image"}: review required"
+                } else {
+                    try {
+                        manageWardrobeUseCase.addItem(suggestion.toClothingItem(batch.imagePath))
+                        _batchItems.update { list -> list.map { if (it.id == batch.id) it.copy(status = BatchRecognitionStatus.SAVED) else it } }
+                        saved++
+                    } catch (e: Exception) { failures += "${suggestion.name}: ${e.message ?: "save failed"}" }
+                }
+            }
+            onDone(saved, failures)
+        }
+    }
+
     fun suggestFromPhoto(path: String, onSuggestion: (WardrobeSuggestion) -> Unit) {
         val token = ++recognitionToken
         recognitionJob?.cancel()
@@ -174,11 +279,11 @@ class WardrobeViewModel(
                     ?: error("This image could not be read. You can continue adding clothing manually.")
                 val prompt = """
                     Analyze the visible clothing item in this image. Return ONLY one valid JSON object with exactly these keys:
-                    name, collection, category, subcategory, color, pattern, brand, season, occasion, description.
+                    name, collection, category, subcategory, color, secondaryColor, pattern, brand, fabric, season, occasion, description.
                     Use collection Men, Women, or Unisex; category one of Tops, Bottoms, Outerwear, Dresses and One-Piece, Shoes, Accessories;
                     season one of All Season, Spring, Summer, Autumn, Winter; occasion one of Everyday, Work, Formal, Party, Sport, Travel.
                     Use the closest clothing type for subcategory. Set brand to an empty string unless a logo or label is visibly identifiable.
-                    Do not infer size, price, material, or any information that is not visible. If gender is not visually clear, use Unisex.
+                    Do not infer size, price, material, or any information that is not visible. Use an empty string for secondaryColor, brand, or fabric when not identifiable. If gender is not visually clear, use Unisex.
                     Keep description concise. Do not include markdown fences or extra text.
                 """.trimIndent()
                 val result = GeminiClient.analyzeClothing(key, prompt, image.mimeType, image.base64Data)
@@ -213,17 +318,19 @@ class WardrobeViewModel(
         val categoryText = value("category")
         val category = WardrobeTaxonomy.categories.keys.firstOrNull { it.equals(categoryText, true) }
             ?: WardrobeTaxonomy.categories.keys.firstOrNull { categoryText.contains(it, true) }
-            ?: error("AI returned an unknown clothing category.")
+            ?: ""
         val typeText = value("subcategory")
         val subcategory = WardrobeTaxonomy.categories[category].orEmpty().firstOrNull {
             it.equals(typeText, true) || typeText.contains(it, true) || it.contains(typeText, true)
-        } ?: typeText.takeIf { it.isNotBlank() } ?: error("AI did not return a clothing type.")
+        }.orEmpty()
         val collection = listOf("Men", "Women", "Unisex").firstOrNull { it.equals(value("collection"), true) } ?: "Unisex"
         val season = WardrobeTaxonomy.seasons.firstOrNull { it.equals(value("season"), true) } ?: "All Season"
         val occasion = WardrobeTaxonomy.occasions.firstOrNull { it.equals(value("occasion"), true) } ?: "Everyday"
         val name = value("name")
         val color = value("color")
         require(name.isNotBlank() && color.isNotBlank()) { "AI did not return a usable clothing name and color." }
+        val rawCategory = categoryText.lowercase()
+        val uncertain = rawCategory.isBlank() || categoryText.equals("unknown", true) || subcategory.isBlank()
         return WardrobeSuggestion(
             name = name,
             collection = collection,
@@ -234,10 +341,28 @@ class WardrobeViewModel(
             brand = value("brand"),
             season = season,
             occasion = occasion,
-            description = value("description")
+            description = value("description"),
+            fabric = value("fabric"),
+            requiresReview = uncertain
         )
     }
+
+    private fun batchRecognitionPrompt() = """
+        Analyze the single visible clothing item in this image. Return ONLY one valid JSON object with exactly these keys:
+        name, collection, category, subcategory, color, secondaryColor, pattern, brand, fabric, season, occasion, description.
+        Use only these existing WearWise categories: ${WardrobeTaxonomy.categories.keys.joinToString(", ")}.
+        Use a subcategory from the matching WearWise taxonomy: ${WardrobeTaxonomy.categories.entries.joinToString("; ") { "${it.key}: ${it.value.joinToString(", ")}" }}.
+        Use collection Men, Women, or Unisex; season one of ${WardrobeTaxonomy.seasons.joinToString()}; occasion one of ${WardrobeTaxonomy.occasions.joinToString()}.
+        Do not guess brand, size, price, exact fabric composition, or any detail not visually identifiable. Use empty strings for unknown optional values. If category or subcategory is uncertain, use empty strings so the user can review it. Keep description concise and do not use markdown.
+    """.trimIndent()
 }
+
+private fun WardrobeSuggestion.toClothingItem(imagePath: String) = ClothingItem(
+    name = name, collection = collection, category = category, subcategory = subcategory,
+    color = color, pattern = pattern, brand = brand, fabric = fabric,
+    season = season, occasion = occasion, style = occasion, description = description,
+    imageUri = imagePath, createdAt = System.currentTimeMillis()
+)
 
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
@@ -272,11 +397,26 @@ fun WardrobeScreen(
     var selectedPhotoPath by remember { mutableStateOf<String?>(null) }
     var autoRecognitionEnabled by remember { mutableStateOf(false) }
     var pendingCamera by remember { mutableStateOf<Uri?>(null) }
+    var batchPaths by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showBatch by remember { mutableStateOf(false) }
     val fileStore = remember { TryOnFileStore(context) }
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { runCatching { viewModel.persistPhoto(uri.toString()) }
-            .onSuccess { selectedPhotoPath = it }
-            .onFailure { viewModel.setError(it.message ?: "Could not load that photo.") } }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val persisted = uris.distinctBy { it.toString() }.mapNotNull { uri ->
+                runCatching { viewModel.persistPhoto(uri.toString()) }.getOrElse {
+                    viewModel.setError(it.message ?: "Could not load that photo.")
+                    null
+                }
+            }
+            if (persisted.size == 1 && !showBatch) selectedPhotoPath = persisted.first()
+            else if (persisted.isNotEmpty()) {
+                batchPaths = (batchPaths + persisted).distinct()
+                showAdd = false
+                showBatch = true
+                if (viewModel.batchItems.value.isNotEmpty()) viewModel.addBatchPaths(persisted)
+            }
+        }
     }
     val cameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val uri = pendingCamera
@@ -441,6 +581,22 @@ fun WardrobeScreen(
             onSave = { value -> viewModel.save(value, editingItem?.id) { if (it) { showAdd = false; editingItem = null; selectedPhotoPath = null; autoRecognitionEnabled = false } } }
         )
     }
+    if (showBatch) {
+        val batchItems by viewModel.batchItems.collectAsState()
+        BatchRecognitionDialog(
+            items = batchItems.ifEmpty { batchPaths.mapIndexed { index, path -> BatchRecognitionItem("$index:$path", path) } },
+            onDismiss = { showBatch = false; batchPaths = emptyList(); viewModel.clearBatch() },
+            onAddImages = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onStart = { if (batchItems.isEmpty()) viewModel.startBatch(batchPaths) },
+            onRemove = { item -> batchPaths = batchPaths.filterNot { it == item.imagePath }; viewModel.removeBatch(item.id) },
+            onRetry = viewModel::retryBatch,
+            onEdit = viewModel::updateBatchSuggestion,
+            onSaveAll = { approved -> viewModel.saveBatch(approved) { count, failures ->
+                if (failures.isEmpty()) { showBatch = false; batchPaths = emptyList(); viewModel.clearBatch() }
+                else viewModel.setError("Saved $count item(s). ${failures.size} still need review or failed to save.")
+            } }
+        )
+    }
     selectedItem?.let { item ->
         WardrobeDetailsDialog(
             item = item,
@@ -471,6 +627,96 @@ private fun WardrobeClothingCard(item: ClothingItem, onClick: () -> Unit, onFavo
             Text("${item.category} · ${item.color}", color = TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+@Composable
+private fun BatchRecognitionDialog(
+    items: List<BatchRecognitionItem>,
+    onDismiss: () -> Unit,
+    onAddImages: () -> Unit,
+    onStart: () -> Unit,
+    onRemove: (BatchRecognitionItem) -> Unit,
+    onRetry: (String) -> Unit,
+    onEdit: (String, WardrobeSuggestion) -> Unit,
+    onSaveAll: (List<BatchRecognitionItem>) -> Unit
+) {
+    var editing by remember { mutableStateOf<BatchRecognitionItem?>(null) }
+    val recognized = items.count { it.status == BatchRecognitionStatus.RECOGNIZED && it.suggestion?.requiresReview != true }
+    val needsReview = items.count { it.status == BatchRecognitionStatus.RECOGNIZED && it.suggestion?.requiresReview == true }
+    val finished = items.count { it.status == BatchRecognitionStatus.RECOGNIZED || it.status == BatchRecognitionStatus.FAILED || it.status == BatchRecognitionStatus.SAVED }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Recognize clothing (${items.size})", color = TextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 600.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Review every image before saving. AI requests run two at a time.", color = TextSecondary, fontSize = 12.sp)
+                if (items.isNotEmpty()) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { if (items.isEmpty()) 0f else finished.toFloat() / items.size },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("$finished/${items.size} processed · $recognized ready · $needsReview need review · ${items.count { it.status == BatchRecognitionStatus.FAILED }} failed", color = TextSecondary, fontSize = 11.sp)
+                }
+                items.forEachIndexed { index, item ->
+                    Row(Modifier.fillMaxWidth().background(CardElevated, RoundedCornerShape(12.dp)).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AsyncImage(item.imagePath, "Selected image ${index + 1}", Modifier.size(58.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                        Column(Modifier.weight(1f)) {
+                            val title = item.suggestion?.name?.ifBlank { "Image ${index + 1}" } ?: "Image ${index + 1}"
+                            Text(title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                when (item.status) {
+                                    BatchRecognitionStatus.QUEUED -> "Queued"
+                                    BatchRecognitionStatus.RECOGNIZING -> "Recognizing…"
+                                    BatchRecognitionStatus.RECOGNIZED -> "${item.suggestion?.category ?: "Review category"} · ${if (item.suggestion?.requiresReview == true) "Review needed" else "Ready"}"
+                                    BatchRecognitionStatus.FAILED -> "Failed: ${item.error.orEmpty()}"
+                                    BatchRecognitionStatus.SAVED -> "Saved to wardrobe"
+                                }, color = if (item.status == BatchRecognitionStatus.FAILED) Color(0xFFFF8794) else TextSecondary, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (item.status == BatchRecognitionStatus.FAILED) TextButton(onClick = { onRetry(item.id) }) { Text("Retry", color = CoutureAmber, fontSize = 11.sp) }
+                        if (item.suggestion != null || item.status == BatchRecognitionStatus.FAILED) TextButton(onClick = { editing = item }) { Text("Edit", color = CoutureAmber, fontSize = 11.sp) }
+                        TextButton(onClick = { onRemove(item) }) { Text("Remove", color = Color(0xFFFF8794), fontSize = 10.sp) }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onAddImages, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = CardElevated)) { Icon(Icons.Default.Image, null); Text("Add images") }
+                    if (items.any { it.status == BatchRecognitionStatus.QUEUED }) Button(onClick = onStart, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = RoyalElectricViolet)) { Text("Start recognition") }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = recognized > 0, onClick = { onSaveAll(items.filter { it.status == BatchRecognitionStatus.RECOGNIZED && it.suggestion?.requiresReview != true }) }) { Text("Save all approved ($recognized)", color = CoutureAmber) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary) } },
+        containerColor = DarkNavyBg
+    )
+    editing?.let { item ->
+        BatchEditDialog(item, onDismiss = { editing = null }, onSave = { onEdit(item.id, it); editing = null })
+    }
+}
+
+@Composable
+private fun BatchEditDialog(item: BatchRecognitionItem, onDismiss: () -> Unit, onSave: (WardrobeSuggestion) -> Unit) {
+    val original = item.suggestion ?: WardrobeSuggestion(category = "", subcategory = "", color = "", pattern = "", description = "")
+    var name by remember(item.id) { mutableStateOf(original.name) }
+    var collection by remember(item.id) { mutableStateOf(original.collection) }
+    var category by remember(item.id) { mutableStateOf(original.category) }
+    var subcategory by remember(item.id) { mutableStateOf(original.subcategory) }
+    var color by remember(item.id) { mutableStateOf(original.color) }
+    var pattern by remember(item.id) { mutableStateOf(original.pattern) }
+    var description by remember(item.id) { mutableStateOf(original.description) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Review clothing", color = TextPrimary) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            WardrobeField("Name *", name) { name = it }
+            ChoiceMenu("Category: ${category.ifBlank { "Select" }}", WardrobeTaxonomy.categories.keys.toList(), category) { category = it; subcategory = "" }
+            ChoiceMenu("Type: ${subcategory.ifBlank { "Select" }}", WardrobeTaxonomy.categories[category].orEmpty(), subcategory) { subcategory = it }
+            WardrobeField("Color *", color) { color = it }
+            WardrobeField("Pattern", pattern) { pattern = it }
+            WardrobeField("Description", description, singleLine = false) { description = it }
+        }
+    }, confirmButton = { TextButton(onClick = {
+        onSave(original.copy(name = name.trim(), collection = collection, category = category, subcategory = subcategory, color = color.trim(), pattern = pattern.trim(), description = description.trim(), requiresReview = name.isBlank() || category.isBlank() || subcategory.isBlank() || color.isBlank()))
+    }) { Text("Apply", color = CoutureAmber) } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }, containerColor = DarkNavyBg)
 }
 
 @Composable
