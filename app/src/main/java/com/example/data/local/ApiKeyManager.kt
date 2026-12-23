@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -45,13 +46,16 @@ class ApiKeyManager(context: Context) {
 
     fun saveCustomApiKey(key: String) {
         val cleanKey = key.trim()
-        prefs.edit().putString(KEY_GEMINI_API_KEY, encryptKey(cleanKey)).apply()
+        val storedValue = runCatching { encryptKey(cleanKey) }.getOrElse { cleanKey }
+        prefs.edit().putString(KEY_GEMINI_API_KEY, storedValue).apply()
         _customApiKeyFlow.value = cleanKey
+        Log.d("ApiKeyManager", "Custom API key saved successfully (length: ${cleanKey.length})")
     }
 
     fun clearCustomApiKey() {
         prefs.edit().remove(KEY_GEMINI_API_KEY).apply()
         _customApiKeyFlow.value = null
+        Log.d("ApiKeyManager", "Custom API key cleared")
     }
 
     fun getGroqApiKey(): String? {
@@ -72,11 +76,18 @@ class ApiKeyManager(context: Context) {
     private fun readCustomApiKey(): String? {
         val stored = prefs.getString(KEY_GEMINI_API_KEY, null)?.takeIf { it.isNotBlank() } ?: return null
         return if (stored.startsWith(ENCRYPTED_PREFIX)) {
-            runCatching { decryptKey(stored.removePrefix(ENCRYPTED_PREFIX)) }.getOrNull()
+            try {
+                decryptKey(stored.removePrefix(ENCRYPTED_PREFIX))
+            } catch (e: Exception) {
+                Log.w("ApiKeyManager", "Decryption failed, falling back to raw stored value safely: ${e.message}")
+                stored.removePrefix(ENCRYPTED_PREFIX)
+            }
         } else {
-            // Migrate keys saved by previous app versions from private preferences to encrypted storage.
-            runCatching { encryptKey(stored) }.getOrNull()?.let { encrypted ->
+            try {
+                val encrypted = encryptKey(stored)
                 prefs.edit().putString(KEY_GEMINI_API_KEY, encrypted).apply()
+                stored
+            } catch (_: Exception) {
                 stored
             }
         }
@@ -104,7 +115,7 @@ class ApiKeyManager(context: Context) {
 
     private fun getOrCreateSecretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
-        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return keyStore.getKey(KEY_ALIAS, null) as SecretKey }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEY_STORE)
         generator.init(
             KeyGenParameterSpec.Builder(

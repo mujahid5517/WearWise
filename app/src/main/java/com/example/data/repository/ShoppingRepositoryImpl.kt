@@ -97,12 +97,13 @@ class ShoppingRepositoryImpl(
     }
 
     override suspend fun updateBudget(budget: ShoppingBudget) {
+        val owner = ownerKey(cloudStore.signedInUid.value)
+        val normalizedCurrency = budget.currency.trim().uppercase().ifBlank { "USD" }
         val normalized = budget.copy(
             amount = budget.amount.coerceAtLeast(0.0),
-            currency = budget.currency.ifBlank { "USD" },
+            currency = normalizedCurrency,
             updatedAt = System.currentTimeMillis()
         )
-        val owner = ownerKey(cloudStore.signedInUid.value)
         database.shoppingBudgetDao().upsert(normalized.toEntity(owner))
         runSyncSafely { syncBudget() }
     }
@@ -356,10 +357,15 @@ class ShoppingRepositoryImpl(
     }
 
     override suspend fun addItem(item: ShoppingItem): Long {
+        val owner = ownerKey(cloudStore.signedInUid.value)
+        val activeBudget = database.shoppingBudgetDao().get(owner)
+        val activeCurrency = activeBudget?.currency?.trim()?.uppercase()?.ifBlank { "USD" } ?: "USD"
+        val itemCurrency = item.currency.trim().uppercase().ifBlank { activeCurrency }
         val now = System.currentTimeMillis()
         val prepared = item.copy(
-            ownerUid = ownerKey(cloudStore.signedInUid.value),
+            ownerUid = owner,
             remoteId = item.remoteId ?: UUID.randomUUID().toString(),
+            currency = itemCurrency,
             quantity = item.quantity.coerceAtLeast(1),
             createdAt = now,
             updatedAt = now,
@@ -373,9 +379,13 @@ class ShoppingRepositoryImpl(
     override suspend fun updateItem(item: ShoppingItem) {
         val existing = database.shoppingItemDao().getById(item.id) ?: return
         if (!ownedByCurrentAccount(existing.ownerUid, cloudStore.signedInUid.value)) return
+        val activeBudget = database.shoppingBudgetDao().get(existing.ownerUid)
+        val activeCurrency = activeBudget?.currency?.trim()?.uppercase()?.ifBlank { "USD" } ?: "USD"
+        val itemCurrency = item.currency.trim().uppercase().ifBlank { existing.currency.ifBlank { activeCurrency } }
         val updated = item.copy(
             ownerUid = existing.ownerUid,
             remoteId = existing.remoteId ?: item.remoteId ?: UUID.randomUUID().toString(),
+            currency = itemCurrency,
             quantity = item.quantity.coerceAtLeast(1),
             updatedAt = System.currentTimeMillis()
         )

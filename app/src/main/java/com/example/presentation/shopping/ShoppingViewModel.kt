@@ -111,9 +111,10 @@ class ShoppingViewModel(
             }
             viewModelScope.launch {
                 repository.observeBudget().collect { budget ->
+                    val activeCurrency = budget.currency.trim().uppercase().ifBlank { "USD" }
                     _uiState.value = _uiState.value.copy(
                         budget = budget.amount,
-                        currency = budget.currency
+                        currency = activeCurrency
                     )
                     refreshRecommendations()
                 }
@@ -318,8 +319,12 @@ class ShoppingViewModel(
     }
 
     fun addItem(item: ShoppingItem) {
+        val activeCurrency = _uiState.value.currency
+        val prepared = if (item.currency.isBlank()) {
+            item.copy(currency = activeCurrency)
+        } else item
         shoppingRepository?.let { repository ->
-            viewModelScope.launch { repository.addItem(item) }
+            viewModelScope.launch { repository.addItem(prepared) }
         }
     }
 
@@ -330,10 +335,13 @@ class ShoppingViewModel(
     }
 
     fun markPurchased(item: ShoppingItem, actualPrice: Double) {
+        val activeCurrency = _uiState.value.currency
+        val itemCurrency = item.currency.ifBlank { activeCurrency }
         updateItem(
             item.copy(
                 status = "PURCHASED",
                 actualPrice = actualPrice.coerceAtLeast(0.0),
+                currency = itemCurrency,
                 purchasedAt = item.purchasedAt ?: System.currentTimeMillis()
             )
         )
@@ -348,7 +356,8 @@ class ShoppingViewModel(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSavingBudget = true, errorMessage = null)
             try {
-                repository.updateBudget(ShoppingBudget(amount = amount, currency = currency))
+                val normalizedCurrency = currency.trim().uppercase().ifBlank { "USD" }
+                repository.updateBudget(ShoppingBudget(amount = amount, currency = normalizedCurrency))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -411,8 +420,12 @@ class ShoppingViewModel(
     }
 
     fun updateItem(item: ShoppingItem) {
+        val activeCurrency = _uiState.value.currency
+        val prepared = if (item.currency.isBlank()) {
+            item.copy(currency = activeCurrency)
+        } else item
         shoppingRepository?.let { repository ->
-            viewModelScope.launch { repository.updateItem(item) }
+            viewModelScope.launch { repository.updateItem(prepared) }
         }
     }
 

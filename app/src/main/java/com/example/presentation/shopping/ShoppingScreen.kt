@@ -624,9 +624,10 @@ fun ShoppingWishlistScreen(
     )
     val purchasedItems = purchaseHistory
     val expenseSummary = summarizePurchases(purchasedItems)
-    val spent = purchasedItems.filter { it.currency.equals(uiState.currency, true) }
+    val budgetPurchases = purchasedItems.filter { it.currency.equals(uiState.currency, true) }
+    val spent = budgetPurchases
         .sumOf { (it.actualPrice ?: it.estimatedPrice).coerceAtLeast(0.0) * it.quantity.coerceAtLeast(1) }
-    val categoryTotals = purchasedItems.filter { it.currency.equals(uiState.currency, true) }
+    val categoryTotals = budgetPurchases
         .groupBy { it.category.ifBlank { "Other" } }
         .mapValues { (_, rows) ->
             rows.sumOf { (it.actualPrice ?: it.estimatedPrice).coerceAtLeast(0.0) * it.quantity.coerceAtLeast(1) }
@@ -881,6 +882,7 @@ fun ShoppingWishlistScreen(
     purchasingItem?.let { item ->
         PurchasePriceEditor(
             item = item,
+            currency = uiState.currency,
             onDismiss = { purchasingItem = null },
             onSave = { actualPrice ->
                 viewModel.markPurchased(item, actualPrice)
@@ -999,7 +1001,7 @@ private fun ShoppingBudgetCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Column {
                     Text("Shopping budget", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text(if (budget > 0) "Your configured limit" else "Set a limit to track progress", color = TextSecondary, fontSize = 12.sp)
+                    Text(if (budget > 0) "Your configured limit ($currency)" else "Set a limit to track progress", color = TextSecondary, fontSize = 12.sp)
                 }
                 TextButton(onClick = onConfigureBudget, enabled = !isSaving) {
                     Text(if (isSaving) "Saving…" else if (budget > 0) "Edit" else "Set budget")
@@ -1029,9 +1031,10 @@ private fun ShoppingBudgetCard(
             }
             if (otherCurrencyTotals.isNotEmpty()) {
                 Text(
-                    "Other currencies: " + otherCurrencyTotals.entries.joinToString(" · ") { (code, total) -> money(code, total) },
+                    "Other currencies (not subtracted from $currency budget): " +
+                        otherCurrencyTotals.entries.joinToString(" · ") { (code, total) -> money(code, total) },
                     color = TextMuted,
-                    fontSize = 10.sp
+                    fontSize = 11.sp
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -1140,24 +1143,26 @@ private fun ShoppingProductCard(
 @Composable
 private fun PurchasePriceEditor(
     item: ShoppingItem,
+    currency: String,
     onDismiss: () -> Unit,
     onSave: (Double) -> Unit
 ) {
+    val itemCurrency = item.currency.ifBlank { currency }
     var actualPrice by remember(item.id) { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Record purchase") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Enter the actual unit price paid for ${item.name}. The estimate is ${money(item.currency, item.estimatedPrice)}.", color = TextSecondary)
+                Text("Enter the actual unit price paid for ${item.name}. The estimate is ${money(itemCurrency, item.estimatedPrice)}.", color = TextSecondary)
                 OutlinedTextField(
                     actualPrice,
                     { actualPrice = it },
-                    label = { Text("Actual unit price") },
+                    label = { Text("Actual unit price ($itemCurrency)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true
                 )
-                Text("Only the value you enter is counted as actual spending.", color = TextMuted, fontSize = 12.sp)
+                Text("Only the value you enter in $itemCurrency is counted.", color = TextMuted, fontSize = 12.sp)
             }
         },
         confirmButton = {
@@ -1177,6 +1182,7 @@ private fun ShoppingItemEditor(
     onDismiss: () -> Unit,
     onSave: (ShoppingItem) -> Unit
 ) {
+    val itemCurrency = initial?.currency?.ifBlank { defaultCurrency } ?: defaultCurrency
     var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
     var category by remember(initial) { mutableStateOf(initial?.category ?: "Clothing") }
     var estimate by remember(initial) { mutableStateOf(initial?.estimatedPrice?.takeIf { it > 0 }?.toString().orEmpty()) }
@@ -1191,14 +1197,14 @@ private fun ShoppingItemEditor(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Item name") }, singleLine = true)
                 OutlinedTextField(category, { category = it }, label = { Text("Category") }, singleLine = true)
-                OutlinedTextField(estimate, { estimate = it }, label = { Text("Estimated unit price") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                OutlinedTextField(estimate, { estimate = it }, label = { Text("Estimated unit price ($itemCurrency)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                 if (initial?.status.equals("PURCHASED", true)) {
-                    OutlinedTextField(actual, { actual = it }, label = { Text("Actual unit price") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(actual, { actual = it }, label = { Text("Actual unit price ($itemCurrency)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                 }
                 OutlinedTextField(quantity, { quantity = it }, label = { Text("Quantity") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                 OutlinedTextField(priority, { priority = it }, label = { Text("Priority") }, singleLine = true)
                 OutlinedTextField(reason, { reason = it }, label = { Text("Why it's on your list") }, minLines = 2)
-                Text("Custom entry only. No store lookup or purchase link is generated.", color = TextSecondary, fontSize = 12.sp)
+                Text("Custom entry only. Currency: $itemCurrency.", color = TextSecondary, fontSize = 12.sp)
             }
         },
         confirmButton = {
@@ -1215,7 +1221,7 @@ private fun ShoppingItemEditor(
                             quantity = quantity.toIntOrNull()?.coerceAtLeast(1) ?: 1,
                             reason = reason.trim(),
                             priority = priority.trim().ifBlank { "MEDIUM" },
-                            currency = initial?.currency ?: defaultCurrency
+                            currency = itemCurrency
                         )
                     )
                 }
@@ -1241,7 +1247,7 @@ private fun ShoppingBudgetEditor(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(amount, { amount = it }, label = { Text("Budget amount") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                 OutlinedTextField(currencyText, { currencyText = it.uppercase().take(3) }, label = { Text("Currency code") }, singleLine = true)
-                Text("Budget is separate from actual purchased-item totals.", color = TextSecondary, fontSize = 12.sp)
+                Text("Shopping list items and purchases will use this currency.", color = TextSecondary, fontSize = 12.sp)
             }
         },
         confirmButton = {
