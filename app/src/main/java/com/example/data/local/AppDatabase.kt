@@ -415,23 +415,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
 
         /**
-         * Repairs version-21 databases created by either branch. Each operation checks the live
-         * schema first, so databases that already contain a field are left unchanged.
+         * Repairs version-21 databases created by either branch. Collection and personal-color
+         * columns are added only when absent, preserving values when they already exist.
          */
         private val MIGRATION_21_22 = object : Migration(21, 22) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 val hasCollectionColumn = db.query("PRAGMA table_info(clothing_items)").use { cursor ->
                     val nameIndex = cursor.getColumnIndex("name")
-                    var found = false
-                    if (nameIndex >= 0) {
-                        while (cursor.moveToNext()) {
-                            if (cursor.getString(nameIndex) == "collection") {
-                                found = true
-                                break
-                            }
-                        }
-                    }
-                    found
+                    nameIndex >= 0 && buildList {
+                        while (cursor.moveToNext()) add(cursor.getString(nameIndex))
+                    }.contains("collection")
                 }
                 if (!hasCollectionColumn) {
                     db.execSQL("ALTER TABLE clothing_items ADD COLUMN collection TEXT NOT NULL DEFAULT 'Men'")

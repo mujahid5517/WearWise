@@ -187,6 +187,7 @@ class WardrobeRepositoryImpl(
         imageUrl = imageUrl,
         imageStoragePath = imageStoragePath,
         catalogAssetName = catalogAssetName,
+        collection = collection,
         remoteId = remoteId,
         createdAt = createdAt,
         updatedAt = updatedAt,
