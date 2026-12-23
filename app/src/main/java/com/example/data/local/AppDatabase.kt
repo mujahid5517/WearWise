@@ -55,7 +55,7 @@ import com.example.data.local.entity.OutfitFeedbackEntity
         TripEntity::class,
         OutfitFeedbackEntity::class
     ],
-    version = 23,
+    version = 24,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -396,6 +396,7 @@ abstract class AppDatabase : RoomDatabase() {
                     currency TEXT NOT NULL DEFAULT 'USD',
                     updatedAt INTEGER NOT NULL DEFAULT 0
                 )""".trimIndent())
+                repairShoppingItemsDefaults(db)
             }
         }
 
@@ -623,6 +624,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_23_24 = object : Migration(23, 24) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                repairClothingItemsCollection(db)
+                repairWeeklySchedulesActivityTimeDefault(db)
+                repairShoppingItemsDefaults(db)
+                if (!hasProfileColumn(db, "recommendedColorHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN recommendedColorHexes TEXT NOT NULL DEFAULT ''")
+                }
+                if (!hasProfileColumn(db, "colorsToAvoidHexes")) {
+                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN colorsToAvoidHexes TEXT NOT NULL DEFAULT ''")
+                }
+            }
+        }
+
         internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
@@ -645,7 +660,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_19_20,
             MIGRATION_20_21,
             MIGRATION_21_22,
-            MIGRATION_22_23
+            MIGRATION_22_23,
+            MIGRATION_23_24
         )
 
         fun getInstance(context: Context): AppDatabase {
