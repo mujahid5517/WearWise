@@ -25,8 +25,8 @@ class AppDatabaseMigrationTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test
-    fun `version 16 to 22 preserves personal color data and migrates later fields`() = runBlocking {
-        val name = "migration_16_to_22.db"
+    fun `version 16 to 23 preserves personal color data and migrates later fields`() = runBlocking {
+        val name = "migration_16_to_23.db"
         try {
             createCurrentDatabase(name).withDatabase { database ->
                 seedRepresentativeRows(database)
@@ -35,7 +35,7 @@ class AppDatabaseMigrationTest {
 
             createCurrentDatabase(name).withDatabase { database ->
                 val sqlite = database.openHelper.writableDatabase
-                assertEquals(22, userVersion(sqlite))
+                assertEquals(23, userVersion(sqlite))
 
                 val profile = database.userProfileDao().getUserProfileOnce(ownerUid = "", id = 1L)
                 assertEquals("Amina", profile?.firstName)
@@ -69,8 +69,8 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun `version 21 to 22 adds missing merged columns with preserved defaults`() = runBlocking {
-        val name = "migration_21_to_22.db"
+    fun `version 21 to 23 adds missing merged columns with preserved defaults`() = runBlocking {
+        val name = "migration_21_to_23.db"
         try {
             createCurrentDatabase(name).withDatabase { database ->
                 seedRepresentativeRows(database)
@@ -79,12 +79,45 @@ class AppDatabaseMigrationTest {
 
             createCurrentDatabase(name).withDatabase { database ->
                 val sqlite = database.openHelper.writableDatabase
-                assertEquals(22, userVersion(sqlite))
+                assertEquals(23, userVersion(sqlite))
                 val profile = database.userProfileDao().getUserProfileOnce(ownerUid = "", id = 1L)
                 assertEquals("Amina", profile?.firstName)
                 assertEquals("", profile?.recommendedColorHexes)
                 assertEquals("", profile?.colorsToAvoidHexes)
                 assertEquals("Men", database.clothingItemDao().getAllClothingItemsSnapshot().single().collection)
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun `version 22 to 23 repairs database version 22 and updates identity hash`() = runBlocking {
+        val name = "migration_22_to_23.db"
+        try {
+            createCurrentDatabase(name).withDatabase { database ->
+                seedRepresentativeRows(database)
+            }
+            context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { database ->
+                // Simulate existing DB with collection column lacking default value 'Men'
+                database.execSQL("ALTER TABLE clothing_items ADD COLUMN temp_col TEXT")
+                database.execSQL("UPDATE clothing_items SET temp_col = collection")
+                database.execSQL("ALTER TABLE clothing_items DROP COLUMN collection")
+                database.execSQL("ALTER TABLE clothing_items ADD COLUMN collection TEXT NOT NULL DEFAULT 'temporary'")
+                rebuildWeeklySchedulesWithoutActivityTimeDefault(database)
+                database.version = 22
+            }
+
+            createCurrentDatabase(name).withDatabase { database ->
+                val sqlite = database.openHelper.writableDatabase
+                assertEquals(23, userVersion(sqlite))
+                val profile = database.userProfileDao().getUserProfileOnce(ownerUid = "", id = 1L)
+                assertEquals("Amina", profile?.firstName)
+                val clothing = database.clothingItemDao().getAllClothingItemsSnapshot().single()
+                assertEquals("temporary", clothing.collection)
+                val schedule = database.weeklyScheduleDao().getWeeklySchedule().first().single()
+                assertEquals(600, schedule.activityTimeMinutes)
+                assertEquals("540", columnDefault(sqlite, "weekly_schedules", "activityTimeMinutes"))
             }
         } finally {
             context.deleteDatabase(name)
@@ -262,6 +295,45 @@ class AppDatabaseMigrationTest {
         database.execSQL("ALTER TABLE user_profiles_v16 RENAME TO user_profiles")
     }
 
+    private fun rebuildWeeklySchedulesWithoutActivityTimeDefault(database: android.database.sqlite.SQLiteDatabase) {
+        database.execSQL(
+            """
+            CREATE TABLE weekly_schedules_v22 (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                dayOfWeek TEXT NOT NULL,
+                dateDay INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                weatherForecast TEXT NOT NULL,
+                formalityBadge TEXT NOT NULL,
+                outfitTitle TEXT NOT NULL,
+                outfitSubtitle TEXT NOT NULL,
+                outfitImageRes INTEGER,
+                isToday INTEGER NOT NULL,
+                isWorn INTEGER NOT NULL,
+                isUnscheduled INTEGER NOT NULL,
+                dateIso TEXT NOT NULL,
+                outfitId INTEGER,
+                occasion TEXT NOT NULL,
+                reminderEnabled INTEGER NOT NULL,
+                reminderTimeMinutes INTEGER NOT NULL,
+                activityTimeMinutes INTEGER NOT NULL,
+                notes TEXT NOT NULL,
+                wornAtEpochMillis INTEGER,
+                ownerUid TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+        val columns = listOf(
+            "id", "dayOfWeek", "dateDay", "title", "weatherForecast", "formalityBadge",
+            "outfitTitle", "outfitSubtitle", "outfitImageRes", "isToday", "isWorn",
+            "isUnscheduled", "dateIso", "outfitId", "occasion", "reminderEnabled",
+            "reminderTimeMinutes", "activityTimeMinutes", "notes", "wornAtEpochMillis", "ownerUid"
+        ).joinToString(", ")
+        database.execSQL("INSERT INTO weekly_schedules_v22 ($columns) SELECT $columns FROM weekly_schedules")
+        database.execSQL("DROP TABLE weekly_schedules")
+        database.execSQL("ALTER TABLE weekly_schedules_v22 RENAME TO weekly_schedules")
+    }
+
     private fun userVersion(database: SupportSQLiteDatabase): Int =
         database.query("PRAGMA user_version").use { cursor ->
             check(cursor.moveToFirst())
@@ -272,6 +344,16 @@ class AppDatabaseMigrationTest {
         database.query(query).use { cursor ->
             check(cursor.moveToFirst())
             cursor.getInt(0)
+        }
+
+    private fun columnDefault(database: SupportSQLiteDatabase, table: String, column: String): String? =
+        database.query("PRAGMA table_info(`$table`)").use { cursor ->
+            val nameIndex = cursor.getColumnIndexOrThrow("name")
+            val defaultIndex = cursor.getColumnIndexOrThrow("dflt_value")
+            while (cursor.moveToNext()) {
+                if (cursor.getString(nameIndex) == column) return cursor.getString(defaultIndex)
+            }
+            null
         }
 
     private fun assertCompositePrimaryKey(database: SupportSQLiteDatabase, table: String, expected: List<String>) {
