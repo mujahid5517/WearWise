@@ -17,7 +17,15 @@ class GeminiVirtualTryOnProvider : VirtualTryOnImageProvider {
         }
 
         val prompt = request.prompt.ifBlank {
-            TryOnPromptBuilder.buildPrompt(request.garments, request.fitType, request.pose, request.lighting)
+            TryOnPromptBuilder.buildPrompt(
+                request.garments,
+                request.fitType,
+                request.pose,
+                request.lighting,
+                request.modelPresentation,
+                request.bodyShape,
+                request.background
+            )
         }
         val (mimeType, bytes) = try {
             GeminiClient.generateTryOnImage(
@@ -43,6 +51,10 @@ class GeminiVirtualTryOnProvider : VirtualTryOnImageProvider {
             )
         }
 
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        TryOnImageValidator.validate(mimeType, bytes.size, bounds.outWidth, bounds.outHeight)
+            .getOrElse { throw IllegalStateException(it.message ?: "Gemini returned an invalid image.", it) }
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             ?: throw IllegalStateException("Gemini returned $mimeType data that Android could not decode.")
         if (bitmap.width <= 0 || bitmap.height <= 0) {

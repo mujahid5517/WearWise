@@ -321,12 +321,32 @@ class OutfitRepositoryImpl(
             cold && selected.none { isAny(it, "coat", "jacket", "hoodie", "sweater", "cardigan") } -> " Consider adding a warm jacket or sweater."
             else -> ""
         }
+        // Telemetry is derived from the clothes and conditions selected above, rather than
+        // inheriting the model's display defaults for every wardrobe recommendation.
+        val targetOccasion = selected.firstOrNull()?.occasion.orEmpty()
+        val occasionFit = (55 + selected.count { item ->
+            item.occasion.isBlank() || item.occasion.equals(targetOccasion, ignoreCase = true)
+        } * 12 + if (isComplete) 9 else 0).coerceIn(0, 100)
+        val thermalMatches = selected.count { item ->
+            when {
+                hot -> isAny(item, "linen", "cotton", "light", "short", "sandal")
+                cold -> isAny(item, "wool", "knit", "coat", "jacket", "boot", "thermal")
+                rain || windy -> isAny(item, "rain", "waterproof", "windbreaker", "jacket", "boot")
+                else -> true
+            }
+        }
+        val thermalSync = (48 + thermalMatches * 12 + if (weather == null) 8 else 0).coerceIn(0, 100)
+        val distinctColors = selected.map { it.color.trim().lowercase() }.filter { it.isNotBlank() }.distinct().size
+        val colorHarmony = (62 + selected.size * 8 - (distinctColors - 3).coerceAtLeast(0) * 7).coerceIn(0, 100)
         return Outfit(
             id = 0L,
             title = if (selected.isEmpty()) "Build a look from your wardrobe" else "Your wardrobe, styled",
             occasion = selected.firstOrNull()?.occasion?.ifBlank { "Everyday" } ?: "Everyday",
             style = selected.firstOrNull()?.style?.ifBlank { "Personal style" } ?: "Personal style",
             score = if (isComplete && selected.size >= 3) 96 else 72,
+            occasionFitScore = occasionFit,
+            thermalSyncScore = thermalSync,
+            colorHarmonyScore = colorHarmony,
             ownerUid = items.firstOrNull()?.ownerUid.orEmpty(),
             rationale = if (selected.isEmpty()) "Add a top, bottom, or one-piece item to start building outfits from your own clothes." else if (!isComplete)
                 "Your wardrobe does not currently contain every essential piece for a complete ${if (weather == null) "outfit" else conditions + " outfit"}.$missing"

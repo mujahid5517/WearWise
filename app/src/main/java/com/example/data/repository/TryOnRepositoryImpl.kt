@@ -86,7 +86,9 @@ class TryOnRepositoryImpl(
         val bytes = baos.toByteArray()
         val generatedPath = fileStore.persistGeneratedBytes(bytes).getOrNull() ?: error("Failed to save image")
         val entity = TryOnPreviewEntity(
-            outfitId = outfit.id,
+            // Recommendations are often transient (id = 0). Persist their stable item-based
+            // cache key so the same selected garments reuse the successful AI result.
+            outfitId = outfit.previewCacheKey(),
             userPhotoPath = null,
             generatedImagePath = generatedPath,
             previewImageRes = null,
@@ -108,7 +110,11 @@ class TryOnRepositoryImpl(
     override suspend fun deleteTryOnPreview(id: Long) {
         val existing = database.tryOnPreviewDao().getTryOnPreviewById(id)
         existing?.generatedImagePath?.let { fileStore.deleteIfOwned(it) }
-        existing?.userPhotoPath?.let { fileStore.deleteIfOwned(it) }
+        existing?.userPhotoPath?.let { path ->
+            if (database.tryOnPreviewDao().countOtherPreviewsUsingUserPhoto(path, id) == 0) {
+                fileStore.deleteIfOwned(path)
+            }
+        }
         database.tryOnPreviewDao().deleteTryOnPreviewById(id)
         syncManager.enqueue("DELETE", "tryon", id)
         runCatching { cloudStore?.delete(id) }
@@ -164,36 +170,37 @@ class TryOnRepositoryImpl(
         pose: String,
         lighting: String,
         userPhotoUri: String,
-        garments: List<SelectedTryOnGarment>
+        garments: List<SelectedTryOnGarment>,
+        modelImageRes: Int?,
+        modelPresentation: String,
+        bodyShape: String,
+        background: String
     ): TryOnPreview = withContext(Dispatchers.IO) {
-        val apiKey = apiKeyManager.getEffectiveApiKey()
-        if (userPhotoUri.isBlank()) {
-            throw TryOnGenerationException.InvalidImage("Add a personal photo before generating a virtual try-on.")
+        val apiKey = apiKeyManager.getCustomApiKey().orEmpty()
+        if (userPhotoUri.isBlank() && modelImageRes == null) {
+            throw TryOnGenerationException.InvalidImage("Choose an AI model or add a personal photo before generating.")
         }
         if (garments.isEmpty()) {
             throw TryOnGenerationException.InvalidImage("Select at least one clothing item.")
+        }
+        if (garments.size > 6) {
+            throw TryOnGenerationException.InvalidImage("Select up to six clothing items for one outfit.")
         }
         if (apiKey.isBlank()) {
             throw TryOnGenerationException.InvalidImage("Add a Gemini API key in Profile before generating a try-on.")
         }
 
         val personImage = try {
-            fileStore.encodeForApi(userPhotoUri)
+            if (modelImageRes != null) fileStore.encodeDrawable(context, modelImageRes)
+            else fileStore.encodeForApi(userPhotoUri)
         } catch (e: Exception) {
             throw wrapImageError(e)
-        }
+        } ?: throw TryOnGenerationException.InvalidImage("The selected person image could not be read.")
 
         val clothingImages = garments.map { garment ->
             encodeGarment(garment)
         }
         val garmentsText = garments.joinToString("; ") { "${it.category}: ${it.name}" }
-        val prompt = TryOnPromptBuilder.buildPrompt(
-            garments,
-            fitType,
-            pose,
-            lighting
-        )
-
         val bitmap = imageProvider.generateTryOn(
             VirtualTryOnRequest(
                 personImage = personImage,
@@ -202,7 +209,10 @@ class TryOnRepositoryImpl(
                 fitType = fitType,
                 pose = pose,
                 lighting = lighting,
-                apiKey = apiKey
+                apiKey = apiKey,
+                modelPresentation = modelPresentation,
+                bodyShape = bodyShape,
+                background = background
             )
         )
         if (!TryOnImageValidator.validate(bitmap)) {
@@ -217,9 +227,12 @@ class TryOnRepositoryImpl(
 
         val generatedPath = fileStore.persistGeneratedBytes(bytes)
             .getOrElse { throw IllegalStateException("Could not save Gemini's generated image.", it) }
+        val personReference = userPhotoUri.ifBlank {
+            "android.resource://${context.packageName}/$modelImageRes"
+        }
         val previewEntity = TryOnPreviewEntity(
             outfitId = outfitId,
-            userPhotoPath = userPhotoUri,
+            userPhotoPath = personReference,
             generatedImagePath = generatedPath,
             previewImageRes = null,
             harmonyScore = when (fitType) {
@@ -254,11 +267,29 @@ class TryOnRepositoryImpl(
                 connectTimeout = 15_000
                 readTimeout = 30_000
             }
-            val bytes = connection.getInputStream().use { it.readBytes() }
             val file = java.io.File(context.cacheDir, "wardrobe_${System.currentTimeMillis()}.jpg")
-            file.writeBytes(bytes)
-            return fileStore.encodeForApi(file.absolutePath)
-                ?: error("Could not read the selected ${garment.category} image.")
+            try {
+                connection.getInputStream().use { input ->
+                    java.io.FileOutputStream(file).use { output ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        var totalBytes = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            totalBytes += count
+                            require(totalBytes <= MAX_REMOTE_GARMENT_BYTES) {
+                                "The selected ${garment.category} image is too large to process."
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
+                return fileStore.encodeForApi(file.absolutePath)
+                    ?: error("Could not read the selected ${garment.category} image.")
+            } finally {
+                file.delete()
+                (connection as? java.net.HttpURLConnection)?.disconnect()
+            }
         }
         val res = garment.imageRes ?: garment.catalogAssetName?.let {
             context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 }
@@ -278,5 +309,9 @@ class TryOnRepositoryImpl(
                 error.message ?: "The selected image could not be processed."
             )
         }
+    }
+
+    private companion object {
+        const val MAX_REMOTE_GARMENT_BYTES = 15L * 1024L * 1024L
     }
 }

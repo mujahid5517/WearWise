@@ -303,8 +303,19 @@ class CreateTripViewModel(
         val start = runCatching { LocalDate.parse(state.departureDate.trim()) }.getOrNull()
         val end = runCatching { LocalDate.parse(state.returnDate.trim()) }.getOrNull()
 
-        if (start != null && end != null && end.isBefore(start)) {
+        if (start == null || end == null) {
+            _uiState.update { it.copy(errorMessage = "Enter departure and return dates in YYYY-MM-DD format.") }
+            return
+        }
+
+        if (end.isBefore(start)) {
             _uiState.update { it.copy(errorMessage = "Return date cannot be earlier than departure date.") }
+            return
+        }
+
+        val durationDays = ChronoUnit.DAYS.between(start, end) + 1
+        if (durationDays > 30) {
+            _uiState.update { it.copy(errorMessage = "Trips can be 30 days or fewer.") }
             return
         }
 

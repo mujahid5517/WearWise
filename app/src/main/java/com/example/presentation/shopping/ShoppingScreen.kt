@@ -35,8 +35,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lightbulb
@@ -98,6 +98,16 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
 @Composable
+fun EmptyShopScreen() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkNavyBg)
+            .testTag("shop_screen_empty")
+    )
+}
+
+@Composable
 fun ShoppingScreen(
     viewModel: ShoppingViewModel? = null,
     onNavigateToProfile: () -> Unit = {},
@@ -109,6 +119,7 @@ fun ShoppingScreen(
     var inputText by remember { mutableStateOf("") }
     var showGroqKeyDialog by remember { mutableStateOf(false) }
     val groqApiKey = viewModel?.groqApiKey?.collectAsState()?.value.orEmpty()
+    var demoMenuExpanded by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(uiState.messages.size, uiState.isLoading) {
@@ -151,7 +162,7 @@ fun ShoppingScreen(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "YOUR STYLE ASSISTANT",
+                        text = "WEARWISE AI FASHION ASSISTANT",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 1.5.sp,
@@ -166,9 +177,11 @@ fun ShoppingScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "${uiState.wardrobeCount} Closet Items Connected",
+                            text = uiState.demoWardrobeScenario?.let {
+                                "${uiState.wardrobeCount} Demo Items · Not saved"
+                            } ?: "${uiState.wardrobeCount} Closet Items Connected",
                             fontSize = 12.sp,
-                            color = TextSecondary
+                            color = if (uiState.demoWardrobeScenario != null) CoutureAmber else TextSecondary
                         )
                     }
                 }
@@ -185,7 +198,7 @@ fun ShoppingScreen(
                         )
                     }
                     IconButton(
-                        onClick = { viewModel.clearChat() },
+                        onClick = viewModel::clearChat,
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
@@ -196,18 +209,16 @@ fun ShoppingScreen(
                         )
                     }
                 }
-                if (showCloseButton || viewModel != null) {
-                    IconButton(
-                        onClick = if (showCloseButton) onNavigateBack else onNavigateToProfile,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (showCloseButton) Icons.Default.Close else Icons.Default.Person,
-                            contentDescription = if (showCloseButton) "Close assistant" else "Profile",
-                            tint = TextMuted,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                IconButton(
+                    onClick = if (showCloseButton) onNavigateBack else onNavigateToProfile,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = if (showCloseButton) Icons.Default.Close else Icons.Default.Person,
+                        contentDescription = if (showCloseButton) "Close assistant" else "Profile",
+                        tint = TextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
@@ -263,6 +274,52 @@ fun ShoppingScreen(
             }
         }
 
+        if (showCloseButton && viewModel != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "DEMO WARDROBE · SAMPLE ITEMS ARE NOT SAVED",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.7.sp,
+                    color = TextMuted
+                )
+                Box {
+                    FilterChip(
+                        selected = uiState.demoWardrobeScenario != null,
+                        onClick = { demoMenuExpanded = true },
+                        label = {
+                            Text(uiState.demoWardrobeScenario?.label ?: "Use a demo wardrobe")
+                        }
+                    )
+                    DropdownMenu(
+                        expanded = demoMenuExpanded,
+                        onDismissRequest = { demoMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Use my real closet") },
+                            onClick = {
+                                demoMenuExpanded = false
+                                viewModel.selectDemoWardrobe(null)
+                            }
+                        )
+                        DemoWardrobeScenario.values().forEach { scenario ->
+                            DropdownMenuItem(
+                                text = { Text(scenario.label) },
+                                onClick = {
+                                    demoMenuExpanded = false
+                                    viewModel.selectDemoWardrobe(scenario)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
 
         // Chat Message List
@@ -289,10 +346,7 @@ fun ShoppingScreen(
                 if (message.isUser) {
                     UserMessageBubble(message = message)
                 } else {
-                    AssistantMessageBubble(
-                        message = message,
-                        onVisualizeOutfit = onVisualizeOutfit
-                    )
+                    AssistantMessageBubble(message = message, onVisualizeOutfit = onVisualizeOutfit)
                 }
             }
 
@@ -348,7 +402,7 @@ fun ShoppingScreen(
             title = { Text("Groq API key") },
             text = {
                 Column {
-                    Text("Add your key for Groq assistant replies. The key is encrypted on this device.")
+                    Text("Add your key for Groq assistant replies. The key is encrypted on this device. Closet/profile context and chat history are sent to Groq for each request.")
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = keyInput,
@@ -362,22 +416,17 @@ fun ShoppingScreen(
                 }
             },
             confirmButton = {
-                TextButton(
-                    enabled = keyInput.isNotBlank(),
-                    onClick = {
-                        viewModel.saveGroqApiKey(keyInput)
-                        showGroqKeyDialog = false
-                    }
-                ) { Text("Save") }
+                TextButton(enabled = keyInput.isNotBlank(), onClick = {
+                    viewModel.saveGroqApiKey(keyInput)
+                    showGroqKeyDialog = false
+                }) { Text("Save") }
             },
             dismissButton = {
                 Row {
-                    if (groqApiKey.isNotBlank()) {
-                        TextButton(onClick = {
-                            viewModel.clearGroqApiKey()
-                            showGroqKeyDialog = false
-                        }) { Text("Remove") }
-                    }
+                    if (groqApiKey.isNotBlank()) TextButton(onClick = {
+                        viewModel.clearGroqApiKey()
+                        showGroqKeyDialog = false
+                    }) { Text("Remove") }
                     TextButton(onClick = { showGroqKeyDialog = false }) { Text("Cancel") }
                 }
             }
@@ -416,10 +465,7 @@ private fun UserMessageBubble(message: ShoppingChatMessage) {
 }
 
 @Composable
-private fun AssistantMessageBubble(
-    message: ShoppingChatMessage,
-    onVisualizeOutfit: () -> Unit
-) {
+private fun AssistantMessageBubble(message: ShoppingChatMessage, onVisualizeOutfit: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Start
@@ -461,24 +507,15 @@ private fun AssistantMessageBubble(
                     fontSize = 14.sp,
                     lineHeight = 21.sp
                 )
-                if (
-                    listOf(
-                        "shirt", "jeans", "trousers", "shoes", "dress", "jacket",
-                        "coat", "skirt", "sweater", "blazer", "shorts", "hoodie"
-                    ).any { garment -> message.text.contains(garment, ignoreCase = true) }
-                ) {
+                if (message.text.contains(Regex("(?i)\\b(outfit|look|top|bottom|shoes|dress|jacket)\\b"))) {
                     OutlinedButton(
                         onClick = onVisualizeOutfit,
                         modifier = Modifier.padding(top = 10.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Checkroom,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        Icon(Icons.Default.Checkroom, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Visualize in try-on", fontSize = 12.sp)
+                        Text("Visualize in virtual try-on", fontSize = 12.sp)
                     }
                 }
             }
@@ -486,29 +523,29 @@ private fun AssistantMessageBubble(
     }
 }
 
-private fun formatAssistantMessage(raw: String): String {
-    val lines = raw
-        .filterNot { it == 96.toChar() }
-        .lines()
-        .map { it.trim() }
-        .filter { it.isNotBlank() }
-        .filterNot { it.count { character -> character == '|' } >= 2 }
-        .filterNot { line ->
-            line.all { character ->
-                character.isWhitespace() || character in "+-_=|│┃┌┐└┘├┤┬┴┼"
-            }
+private fun formatAssistantMessage(raw: String): String = raw.replace("```", "")
+    .lines()
+    .map { line ->
+        line.trim().removePrefix("### ").removePrefix("## ").removePrefix("# ")
+            .replace(Regex("\\*\\*(.*?)\\*\\*"), "$1")
+            .replace(Regex("\\*(.*?)\\*"), "$1")
+            .replace(Regex("`([^`]*)`"), "$1")
+    }
+    .filterNot { line ->
+        val cells = line.trim().trim('|').split('|').map(String::trim)
+        line.isBlank() ||
+            (line.trim().startsWith("|") && cells.any { it.equals("Layer", true) || it.equals("Item", true) }) ||
+            line.matches(Regex("[-_=|+\\\\/\\[\\]{}<>]+")) ||
+            line.count { !it.isLetterOrDigit() && !it.isWhitespace() }.toFloat() / line.length.coerceAtLeast(1) > 0.55f
+    }
+    .joinToString("\n") { line ->
+        val cells = line.trim().trim('|').split('|').map(String::trim).filter(String::isNotBlank)
+        when {
+            line.trimStart().startsWith("- ") || line.trimStart().startsWith("* ") -> "• ${line.trimStart().drop(2)}"
+            cells.size > 1 && cells.none { it.matches(Regex(":?-{2,}:?")) } -> "• ${cells.joinToString(" — ")}"
+            else -> line
         }
-        .map { line ->
-            val heading = line.removePrefix("### ").removePrefix("## ").removePrefix("# ")
-            val isBullet = heading.startsWith("- ") || heading.startsWith("* ") || heading.startsWith("+ ")
-            val content = heading
-                .replace("**", "")
-                .replace("__", "")
-                .replace("*", "")
-            if (isBullet) "• " + content.drop(2) else content
-        }
-    return lines.joinToString("\n").trim()
-}
+    }.trim()
 
 @Composable
 private fun LoadingBubble() {
@@ -547,23 +584,13 @@ private fun LoadingBubble() {
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "Checking your saved wardrobe...",
+                    text = "WearWise AI is preparing a wardrobe response...",
                     color = TextSecondary,
                     fontSize = 13.sp
                 )
             }
         }
     }
-}
-
-@Composable
-fun EmptyShopScreen() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DarkNavyBg)
-            .testTag("shop_screen_empty")
-    )
 }
 
 @Composable
@@ -863,30 +890,12 @@ fun ShoppingWishlistScreen(
     }
 }
 
-data class ShoppingExpenseSummary(
-    val totalSpent: Double = 0.0,
-    val purchasedItemCount: Int = 0,
-    val categoryBreakdown: Map<String, Double> = emptyMap()
+internal data class ShoppingExpenseSummary(
+    val purchasedItemCount: Int = 0
 )
 
-fun summarizePurchases(purchasedItems: List<ShoppingItem>): ShoppingExpenseSummary {
-    val totalSpent = purchasedItems.sumOf { item ->
-        (item.actualPrice ?: item.estimatedPrice).coerceAtLeast(0.0) * item.quantity.coerceAtLeast(1)
-    }
-    val count = purchasedItems.sumOf { item -> item.quantity.coerceAtLeast(1) }
-    val categoryBreakdown = purchasedItems
-        .groupBy { it.category.ifBlank { "Other" } }
-        .mapValues { (_, items) ->
-            items.sumOf { item ->
-                (item.actualPrice ?: item.estimatedPrice).coerceAtLeast(0.0) * item.quantity.coerceAtLeast(1)
-            }
-        }
-    return ShoppingExpenseSummary(
-        totalSpent = totalSpent,
-        purchasedItemCount = count,
-        categoryBreakdown = categoryBreakdown
-    )
-}
+internal fun summarizePurchases(items: List<ShoppingItem>): ShoppingExpenseSummary =
+    ShoppingExpenseSummary(purchasedItemCount = items.sumOf { it.quantity.coerceAtLeast(1) })
 
 internal fun filterShoppingItems(
     items: List<ShoppingItem>,

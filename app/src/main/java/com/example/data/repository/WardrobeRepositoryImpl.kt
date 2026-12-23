@@ -5,7 +5,7 @@ import com.example.data.local.AppDatabase
 import com.example.data.mapper.toDomain
 import com.example.data.mapper.toEntity
 import com.example.data.media.TryOnFileStore
-import com.example.data.remote. CloudWardrobeRecord
+import com.example.data.remote.CloudWardrobeRecord
 import com.example.data.remote.WardrobeCloudStore
 import com.example.data.sync.SyncManager
 import com.example.domain.model.ClothingItem
@@ -120,7 +120,10 @@ class WardrobeRepositoryImpl(
         try {
             val cloudImage = store.upsert(item)
             database.clothingItemDao().updateClothingItem(
-                item.copy(imageUrl = "", imageStoragePath = cloudImage.storagePath).toEntity()
+                item.copy(
+                    imageUrl = cloudImage.downloadUrl.takeIf(String::isNotBlank),
+                    imageStoragePath = cloudImage.storagePath.takeIf(String::isNotBlank)
+                ).toEntity()
             )
             _syncMessage.value = "Wardrobe item synced to your account."
         } catch (error: Exception) {
@@ -147,7 +150,7 @@ class WardrobeRepositoryImpl(
     private suspend fun downloadRemoteImage(remote: CloudWardrobeRecord): String? {
         val path = remote.imageStoragePath?.takeIf { it.isNotBlank() } ?: return null
         val store = fileStore ?: return null
-        val destination = java.io.File(store.storageDirectory(), "wardrobe_${remote.remoteId.orEmpty()}.jpg")
+        val destination = java.io.File(store.storageDirectory(), "wardrobe_${UUID.randomUUID()}.jpg")
         return runCatching {
             cloudStore?.downloadImage(path, destination) ?: return null
             destination.absolutePath
@@ -177,10 +180,10 @@ class WardrobeRepositoryImpl(
         season = season,
         occasion = occasion,
         description = description,
-        style = local?.style ?: occasion,
-        formality = local?.formality ?: "Everyday",
-        formalityScore = local?.formalityScore ?: 5,
-        fabric = local?.fabric.orEmpty(),
+        style = style.ifBlank { local?.style ?: occasion },
+        formality = formality.ifBlank { local?.formality ?: "Everyday" },
+        formalityScore = if (formalityScore != 5) formalityScore else local?.formalityScore ?: 5,
+        fabric = fabric.ifBlank { local?.fabric.orEmpty() },
         isFavorite = isFavorite,
         imageRes = null,
         imageUri = local?.imageUri,
@@ -191,7 +194,7 @@ class WardrobeRepositoryImpl(
         remoteId = remoteId,
         createdAt = createdAt,
         updatedAt = updatedAt,
-        wearCount = local?.wearCount ?: 0,
-        lastWornDate = local?.lastWornDate
+        wearCount = wearCount.takeIf { it > 0 } ?: local?.wearCount ?: 0,
+        lastWornDate = lastWornDate ?: local?.lastWornDate
     )
 }

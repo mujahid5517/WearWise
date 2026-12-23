@@ -179,7 +179,16 @@ class TripRepositoryImpl(
                 val response = GeminiClient.apiService.generateTextContent(apiKey, request)
                 val reply = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text?.trim().orEmpty()
 
-                val parsed = parseAiTripResponse(reply, availableWardrobe, durationDays, departureDate, destination, occasion, transportMode)
+                val parsed = parseAiTripResponse(
+                    reply,
+                    availableWardrobe,
+                    durationDays,
+                    departureDate,
+                    destination,
+                    occasion,
+                    effectiveWeather,
+                    transportMode
+                )
                 packingList = parsed.first
                 itinerary = parsed.second
             } catch (e: Exception) {
@@ -453,15 +462,14 @@ class TripRepositoryImpl(
         departureDate: String,
         destination: String,
         occasion: String,
+        weatherPreference: String,
         transportMode: String = "Car"
     ): Pair<List<TripPackingItem>, List<TripDayOutfit>> {
-        val json = reply.substringAfter("```json", reply)
-            .substringAfter("```", reply)
-            .substringBefore("```")
-            .trim()
+        val json = extractJsonObject(reply)
+            ?: return generateFallbackTrip(destination, departureDate, durationDays, occasion, weatherPreference, availableWardrobe, transportMode)
 
         val root = runCatching { moshi.adapter(Map::class.java).fromJson(json) }.getOrNull()
-            ?: return generateFallbackTrip(destination, departureDate, durationDays, occasion, "", availableWardrobe, transportMode)
+            ?: return generateFallbackTrip(destination, departureDate, durationDays, occasion, weatherPreference, availableWardrobe, transportMode)
 
         val allowedById = availableWardrobe.associateBy { it.id }
         val allowedByName = availableWardrobe.associateBy { it.name.trim().lowercase() }
@@ -515,8 +523,11 @@ class TripRepositoryImpl(
 
         val parsedOutfits = (root["itinerary"] as? List<*>).orEmpty().mapNotNull { row ->
             val values = row as? Map<*, *> ?: return@mapNotNull null
-            val day = (values["dayNumber"] as? Number)?.toInt() ?: return@mapNotNull null
-            val date = values["dateStr"]?.toString()?.ifBlank { "Day $day" } ?: "Day $day"
+            val day = (values["dayNumber"] as? Number)?.toInt()?.takeIf { it in 1..durationDays }
+                ?: return@mapNotNull null
+            val date = runCatching {
+                LocalDate.parse(departureDate.trim()).plusDays((day - 1).toLong()).toString()
+            }.getOrNull() ?: return@mapNotNull null
             val title = values["outfitTitle"]?.toString()?.ifBlank { "Day $day in $destination" } ?: "Day $day in $destination"
             val rationale = values["rationale"]?.toString()?.ifBlank { "Curated travel combination." } ?: "Curated travel combination."
 
@@ -548,6 +559,17 @@ class TripRepositoryImpl(
         return packingListRaw to completedOutfits
     }
 
+    private fun extractJsonObject(reply: String): String? {
+        val trimmed = reply.trim()
+        val fencedContent = Regex("```(?:json)?\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
+            .find(trimmed)
+            ?.groupValues
+            ?.getOrNull(1)
+        val candidate = fencedContent ?: trimmed
+        val start = candidate.indexOf('{')
+        val end = candidate.lastIndexOf('}')
+        return candidate.takeIf { start >= 0 && end > start }?.substring(start, end + 1)
+    }
     private fun normalizeCategory(category: String?): String {
         val s = category?.trim()?.lowercase().orEmpty()
         return when {
@@ -565,11 +587,13 @@ class TripRepositoryImpl(
     }
 
     private fun calculateDurationDays(departureDate: String, returnDate: String): Int {
-        return runCatching {
-            val start = LocalDate.parse(departureDate.trim())
-            val end = LocalDate.parse(returnDate.trim())
-            (ChronoUnit.DAYS.between(start, end).toInt() + 1).coerceIn(1, 30)
-        }.getOrDefault(3)
+        val start = LocalDate.parse(departureDate.trim())
+        val end = LocalDate.parse(returnDate.trim())
+        require(!end.isBefore(start)) { "Return date cannot be earlier than departure date." }
+
+        val durationDays = ChronoUnit.DAYS.between(start, end) + 1
+        require(durationDays <= 30) { "Trips can be 30 days or fewer." }
+        return durationDays.toInt()
     }
 
     private fun generateFallbackTrip(
