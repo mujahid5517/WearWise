@@ -9,6 +9,7 @@ import com.example.domain.model.UserProfile
 internal object ShoppingRecommendationEngine {
     private val targetCategories = listOf("Tops", "Bottoms", "Outerwear", "Shoes", "Accessories")
 
+    @Suppress("UNUSED_PARAMETER")
     fun analyze(
         wardrobe: List<ClothingItem>,
         profile: UserProfile?,
@@ -189,7 +190,7 @@ internal object ShoppingRecommendationEngine {
         }
     }
 
-    private data class CategoryGapInfo(
+    private data class CategoryGapDetails(
         val name: String,
         val why: String,
         val defaultColor: String,

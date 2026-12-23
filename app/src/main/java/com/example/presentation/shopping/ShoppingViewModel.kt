@@ -288,6 +288,18 @@ class ShoppingViewModel(
         _uiState.value.lastFailedMessage?.let(::sendMessage)
     }
 
+    fun saveGroqApiKey(key: String) {
+        val cleanKey = key.trim()
+        if (cleanKey.isBlank()) return
+        apiKeyManager?.saveGroqApiKey(cleanKey)
+        _groqApiKey.value = cleanKey
+    }
+
+    fun clearGroqApiKey() {
+        apiKeyManager?.clearGroqApiKey()
+        _groqApiKey.value = null
+    }
+
     fun clearChat() {
         _uiState.value = _uiState.value.copy(
             messages = listOf(
