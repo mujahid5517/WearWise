@@ -11,5 +11,8 @@ data class VirtualTryOnRequest(
     val fitType: String = "Tailored",
     val pose: String = "Confident Stance",
     val lighting: String = "Warm Daylight",
-    val apiKey: String = ""
+    val apiKey: String = "",
+    val modelPresentation: String = "Female",
+    val bodyShape: String = "Balanced",
+    val background: String = "Studio"
 )

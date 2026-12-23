@@ -109,6 +109,10 @@ fun TryOnScreen(
     val preview by viewModel.currentPreview.collectAsState()
     val isGenerating by viewModel.isGenerating.collectAsState()
     val userPhotoUri by viewModel.userPhotoUri.collectAsState()
+    val personSource by viewModel.personSource.collectAsState()
+    val modelPresentation by viewModel.modelPresentation.collectAsState()
+    val bodyShape by viewModel.bodyShape.collectAsState()
+    val background by viewModel.background.collectAsState()
     val fitType by viewModel.fitType.collectAsState()
     val pose by viewModel.pose.collectAsState()
     val lighting by viewModel.lighting.collectAsState()
@@ -119,7 +123,6 @@ fun TryOnScreen(
     val historyPreviews by viewModel.tryOnHistory.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val photoError by viewModel.photoError.collectAsState()
-    val privacyAccepted by viewModel.privacyAccepted.collectAsState()
 
     var activeTab by remember { mutableStateOf("Studio") }
     var clothingCategory by remember { mutableStateOf("All") }
@@ -202,7 +205,7 @@ fun TryOnScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "1. Your photo  2. Clothing  3. Generate  4. Compare",
+                text = "Choose a try-on mode, select wardrobe items, then generate your look.",
                 fontSize = 12.sp,
                 color = TextSecondary
             )
@@ -232,9 +235,22 @@ fun TryOnScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             if (activeTab == "Studio") {
+                PersonModeChoiceCard(
+                    personSource = personSource,
+                    onUseModel = viewModel::useModel,
+                    onUsePersonalPhoto = viewModel::usePersonalPhoto
+                )
+                Spacer(modifier = Modifier.height(12.dp))
                 PhotoStepCard(
+                    personSource = personSource,
                     userPhotoUri = userPhotoUri,
+                    modelPresentation = modelPresentation,
+                    bodyShape = bodyShape,
+                    background = background,
                     photoError = photoError,
+                    onModelPresentation = viewModel::setModelPresentation,
+                    onBodyShape = viewModel::setBodyShape,
+                    onBackground = viewModel::setBackground,
                     onCamera = { launchCamera() },
                     onGallery = {
                         photoPickerLauncher.launch(
@@ -277,15 +293,13 @@ fun TryOnScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
                 WearWiseButton(
-                    text = if (isGenerating) "AI IS CREATING YOUR OUTFIT..." else "GENERATE VIRTUAL TRY-ON",
+                    text = if (isGenerating) "AI IS CREATING YOUR OUTFIT..."
+                        else if (preview != null) "GENERATE AGAIN" else "TRY THIS OUTFIT",
                     onClick = {
-                        if (!privacyAccepted) {
-                            showPrivacyDialog = true
-                        } else {
-                            viewModel.generateTryOn()
-                        }
+                        showPrivacyDialog = true
                     },
-                    enabled = !isGenerating && isOnline,
+                    enabled = !isGenerating && isOnline && garments.isNotEmpty() &&
+                        (personSource == TryOnViewModel.PersonSource.MODEL || !userPhotoUri.isNullOrBlank()),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("simulate_try_on_button"),
@@ -329,6 +343,7 @@ fun TryOnScreen(
                         onMode = { comparisonMode = it },
                         onFullscreen = { model, title -> fullscreenModel = model to title },
                         onSaveLook = { viewModel.toggleSavedLook() },
+                        onChangeOutfit = { viewModel.clearCurrentPreview() },
                         onDownload = {
                             scope.launch {
                                 val result = viewModel.saveToGallery()
@@ -397,20 +412,75 @@ fun TryOnScreen(
             title = { Text("Photos are sent to Gemini", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Your personal photo and selected clothing images will be sent to Google Gemini to generate a virtual try-on. They are not uploaded until you tap Generate. You can delete results from history at any time."
+                    (if (personSource == TryOnViewModel.PersonSource.PERSONAL_PHOTO) {
+                        "Your selected personal photo and clothing images will be sent to Google Gemini to generate this image. Your personal photo will not be sent unless you confirm below."
+                    } else {
+                        "The bundled studio-model reference and selected clothing images will be sent to Google Gemini to generate a new model image. No personal photo is included."
+                    }) + " Your photo is kept locally in WearWise; generated results and their associated reference can be deleted from History."
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.acceptPrivacy()
                     showPrivacyDialog = false
                     viewModel.generateTryOn()
-                }) { Text("Generate") }
+                }) { Text("Send images & generate") }
             },
             dismissButton = {
                 TextButton(onClick = { showPrivacyDialog = false }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@Composable
+private fun PersonModeChoiceCard(
+    personSource: TryOnViewModel.PersonSource,
+    onUseModel: () -> Unit,
+    onUsePersonalPhoto: () -> Unit
+) {
+    WearWiseCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Choose your try-on mode", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            ModeChoiceButton(
+                title = "Try On My Photo",
+                subtitle = "Use a gallery or camera photo of yourself.",
+                selected = personSource == TryOnViewModel.PersonSource.PERSONAL_PHOTO,
+                onClick = onUsePersonalPhoto
+            )
+            ModeChoiceButton(
+                title = "Try On AI Model",
+                subtitle = "Create a generated model look without a personal photo.",
+                selected = personSource == TryOnViewModel.PersonSource.MODEL,
+                onClick = onUseModel
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModeChoiceButton(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) RoyalElectricViolet.copy(alpha = 0.18f) else CardElevated)
+            .border(1.dp, if (selected) RoyalElectricViolet else CardBorder, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text(subtitle, fontSize = 11.sp, color = TextSecondary)
+        }
+        if (selected) {
+            Text("SELECTED", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = CoutureEmerald)
+        }
     }
 }
 
@@ -447,8 +517,15 @@ private fun StudioTabs(activeTab: String, onTab: (String) -> Unit) {
 
 @Composable
 private fun PhotoStepCard(
+    personSource: TryOnViewModel.PersonSource,
     userPhotoUri: String?,
+    modelPresentation: String,
+    bodyShape: String,
+    background: String,
     photoError: String?,
+    onModelPresentation: (String) -> Unit,
+    onBodyShape: (String) -> Unit,
+    onBackground: (String) -> Unit,
     onCamera: () -> Unit,
     onGallery: () -> Unit,
     onRotate: () -> Unit,
@@ -458,7 +535,7 @@ private fun PhotoStepCard(
 ) {
     WearWiseCard(modifier = Modifier.fillMaxWidth()) {
         Column {
-            Text("1. Your photo", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text("1. Choose the person", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             Spacer(modifier = Modifier.height(8.dp))
             Box(
                 modifier = Modifier
@@ -466,12 +543,19 @@ private fun PhotoStepCard(
                     .height(220.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(CardElevated)
-                    .clickable(enabled = userPhotoUri != null) {
+                    .clickable(enabled = personSource == TryOnViewModel.PersonSource.PERSONAL_PHOTO && userPhotoUri != null) {
                         userPhotoUri?.let(onPreview)
                     },
                 contentAlignment = Alignment.Center
             ) {
-                if (!userPhotoUri.isNullOrBlank()) {
+                if (personSource == TryOnViewModel.PersonSource.MODEL) {
+                    AsyncImage(
+                        model = WearWiseDrawables.TryOnModel,
+                        contentDescription = "Studio model reference",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (!userPhotoUri.isNullOrBlank()) {
                     AsyncImage(
                         model = userPhotoUri,
                         contentDescription = "Personal photo preview",
@@ -480,13 +564,34 @@ private fun PhotoStepCard(
                     )
                 } else {
                     Text(
-                        "Take or choose a well-lit full-body or upper-body photo.",
+                        "Choose or take a clear, well-lit full-body photo with the person visible.",
                         color = TextSecondary,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(16.dp)
                     )
                 }
+            }
+            if (personSource == TryOnViewModel.PersonSource.MODEL) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("Presentation", fontSize = 11.sp, color = TextMuted, fontWeight = FontWeight.Bold)
+                ChoiceRow(listOf("Female", "Male"), modelPresentation, onModelPresentation)
+                Text("Body shape", fontSize = 11.sp, color = TextMuted, fontWeight = FontWeight.Bold)
+                ChoiceRow(listOf("Balanced", "Curvy", "Athletic"), bodyShape, onBodyShape)
+                Text("Background", fontSize = 11.sp, color = TextMuted, fontWeight = FontWeight.Bold)
+                ChoiceRow(listOf("Studio", "Street", "Outdoor"), background, onBackground)
+                Text(
+                    "The reference model is transformed by the image-generation model; generated details may vary.",
+                    fontSize = 11.sp,
+                    color = TextSecondary
+                )
+            } else {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    "For best results, use one well-lit person with face and torso unobstructed; use a full-body photo to include trousers and shoes.",
+                    fontSize = 11.sp,
+                    color = TextSecondary
+                )
             }
             if (!photoError.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -497,13 +602,32 @@ private fun PhotoStepCard(
                 ActionChip("Camera", Icons.Default.CameraAlt, Modifier.weight(1f), onCamera)
                 ActionChip("Gallery", Icons.Default.PhotoLibrary, Modifier.weight(1f), onGallery)
             }
-            if (!userPhotoUri.isNullOrBlank()) {
+            if (personSource == TryOnViewModel.PersonSource.PERSONAL_PHOTO && !userPhotoUri.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     ActionChip("Rotate", Icons.Default.Rotate90DegreesCcw, Modifier.weight(1f), onRotate)
                     ActionChip("Crop 3:4", Icons.Default.Crop, Modifier.weight(1f), onCrop)
                     ActionChip("Remove", Icons.Default.Close, Modifier.weight(1f), onRemove)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceRow(options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        options.forEach { option ->
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (option == selected) RoyalElectricViolet else CardElevated)
+                    .clickable { onSelect(option) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(option, fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -522,16 +646,30 @@ private fun ClothingStepCard(
     onUpload: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val categories = listOf("All", "Tops", "Bottoms", "Dresses", "Skirts", "Outerwear", "Shoes", "Outfits")
-    val filtered = wardrobeItems.filter {
-        category == "All" || category == "Outfits" || it.category.equals(category, true) ||
-            (category == "Tops" && it.category.contains("top", true)) ||
-            (category == "Bottoms" && it.category.contains("bottom", true))
+    val categories = listOf("All", "Tops", "Bottoms", "Dresses", "Skirts", "Outerwear", "Shoes", "Accessories", "Outfits")
+    val filtered = wardrobeItems.filter { item ->
+        val source = "${item.category} ${item.subcategory}".lowercase()
+        when (category) {
+            "All", "Outfits" -> true
+            "Tops" -> source.contains("top") || source.contains("shirt") || source.contains("hoodie") ||
+                source.contains("sweater") || source.contains("blouse")
+            "Bottoms" -> source.contains("bottom") || source.contains("jean") || source.contains("trouser") ||
+                source.contains("short") || source.contains("legging") || source.contains("skirt")
+            "Dresses" -> source.contains("dress") || source.contains("one-piece") || source.contains("jumpsuit")
+            "Skirts" -> source.contains("skirt")
+            "Outerwear" -> source.contains("outerwear") || source.contains("jacket") ||
+                source.contains("coat") || source.contains("blazer") || source.contains("cardigan")
+            "Shoes" -> source.contains("shoe") || source.contains("sneaker") || source.contains("boot") ||
+                source.contains("sandal") || source.contains("heel") || source.contains("flat")
+            "Accessories" -> source.contains("accessor") || source.contains("watch") || source.contains("bag") ||
+                source.contains("belt") || source.contains("hat") || source.contains("sunglass") || source.contains("jewel")
+            else -> item.category.equals(category, true)
+        }
     }
 
     WearWiseCard(modifier = Modifier.fillMaxWidth()) {
         Column {
-            Text("2. Select clothing", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text("2. Select clothing (${garments.size}/6)", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -635,7 +773,10 @@ private fun ClothingStepCard(
                                             .weight(1f)
                                             .clip(RoundedCornerShape(12.dp))
                                             .background(CardElevated)
-                                            .clickable { onGarment(item) }
+                                            .clickable {
+                                                val selectedGarment = garments.firstOrNull { it.clothingItemId == item.id }
+                                                if (selectedGarment != null) onRemove(selectedGarment) else onGarment(item)
+                                            }
                                             .padding(6.dp)
                                     ) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -650,7 +791,12 @@ private fun ClothingStepCard(
                                                     .fillMaxWidth()
                                                     .clip(RoundedCornerShape(8.dp))
                                             )
-                                            Text(item.name, fontSize = 10.sp, color = TextPrimary, maxLines = 1)
+                                            Text(
+                                                if (garments.any { it.clothingItemId == item.id }) "✓ ${item.name}" else item.name,
+                                                fontSize = 10.sp,
+                                                color = TextPrimary,
+                                                maxLines = 1
+                                            )
                                         }
                                     }
                                 }
@@ -741,12 +887,17 @@ private fun ResultCard(
     onMode: (String) -> Unit,
     onFullscreen: (Any, String) -> Unit,
     onSaveLook: () -> Unit,
+    onChangeOutfit: () -> Unit,
     onDownload: () -> Unit,
     onShare: () -> Unit
 ) {
     WearWiseCard(modifier = Modifier.fillMaxWidth()) {
         Column {
             Text("4. Before & after", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            preview.garmentSummary?.takeIf(String::isNotBlank)?.let { summary ->
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("Selected: $summary", fontSize = 11.sp, color = TextSecondary)
+            }
             Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Slider", "Side by side", "After").forEach { mode ->
@@ -808,6 +959,8 @@ private fun ResultCard(
                 ActionChip("Download", Icons.Default.Download, Modifier.weight(1f), onDownload)
                 ActionChip("Share", Icons.Default.Share, Modifier.weight(1f), onShare)
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            ActionChip("Change Outfit", Icons.Default.AutoAwesome, Modifier.fillMaxWidth(), onChangeOutfit)
         }
     }
 }

@@ -125,6 +125,9 @@ interface TryOnPreviewDao {
     @Query("SELECT * FROM try_on_previews WHERE id = :id LIMIT 1")
     suspend fun getTryOnPreviewById(id: Long): TryOnPreviewEntity?
 
+    @Query("SELECT COUNT(*) FROM try_on_previews WHERE userPhotoPath = :path AND id != :id")
+    suspend fun countOtherPreviewsUsingUserPhoto(path: String, id: Long): Int
+
     @Query("SELECT generatedImagePath FROM try_on_previews WHERE outfitId = :outfitId AND fitType = 'Catalog' ORDER BY createdAt DESC LIMIT 1")
     suspend fun getLatestCatalogImage(outfitId: Long): String?
 

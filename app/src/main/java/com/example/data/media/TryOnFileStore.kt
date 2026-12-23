@@ -220,14 +220,32 @@ class TryOnFileStore(private val context: Context) {
 
     private fun copyUriToLocal(uri: Uri, fileName: String): String {
         val destination = File(storageDirectory(), fileName)
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(destination).use { output -> input.copyTo(output) }
-        } ?: error("Could not read selected image.")
-        return destination.absolutePath
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(destination).use { output ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var totalBytes = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        totalBytes += count
+                        require(totalBytes <= MAX_SOURCE_IMAGE_BYTES) {
+                            "Selected image is too large. Choose an image under 30 MB."
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            } ?: error("Could not read selected image.")
+            return destination.absolutePath
+        } catch (error: Exception) {
+            destination.delete()
+            throw error
+        }
     }
 
     private companion object {
         const val CURRENT_DIRECTORY_NAME = "tryon_images"
         const val LEGACY_DIRECTORY_NAME = "tryon_media"
+        const val MAX_SOURCE_IMAGE_BYTES = 30L * 1024L * 1024L
     }
 }

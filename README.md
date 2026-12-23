@@ -104,13 +104,13 @@ WearWise aims to make everyday fashion decisions easier through intelligent tech
 
 ### 👗 4. AI Virtual Try-On
 
-- Select a personal photo.
-- Choose garments from the wardrobe.
-- Generate virtual try-on images using a compatible AI service.
-- Preview generated outfit results.
-- Save generated images.
+- Choose **Try On My Photo** or **Try On AI Model**. Photo mode previews a chosen gallery/camera image; model mode generates a new male- or female-presenting model from a bundled non-personal pose reference, with configurable body shape, pose, and background.
+- Select up to six wardrobe garments across WearWise categories, or apply a saved outfit.
+- Generate an image with Gemini image generation using the person and actual garment images as references.
+- Compare the source and result, review the selected garments, and save, share, favorite, or delete results.
+- Personal photos are sent to Gemini only after the user confirms generation; the app compresses image inputs and stores generated output locally.
 
-**AI Model:** CatVTON can be used as an open-source virtual try-on model through a separate Python service.
+**Provider and setup:** The existing Gemini image-generation provider is used; it is not a dedicated garment-segmentation/fitting model, so exact garment fidelity and fit are not guaranteed. Configure an available Gemini image-generation model and an API key in Profile. The current Android integration sends the selected images directly to Google Gemini; use a secured backend with server-side secrets for a production deployment. If the key or model is unavailable, generation reports an error instead of showing a mock result.
 
 ### 🌤️ 5. Weather-Based Outfit Recommendations
 
@@ -181,7 +181,7 @@ WearWise aims to make everyday fashion decisions easier through intelligent tech
 | Kotlin Flow | Reactive data handling |
 | Gemini API | AI-powered image understanding and fashion assistance |
 | Open-Meteo API | Weather information |
-| CatVTON | Open-source virtual try-on model |
+| Gemini image generation | Image-conditioned virtual outfit generation |
 | Git & GitHub | Version control |
 
 ---
