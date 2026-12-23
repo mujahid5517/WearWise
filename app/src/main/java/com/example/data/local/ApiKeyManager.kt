@@ -54,6 +54,21 @@ class ApiKeyManager(context: Context) {
         _customApiKeyFlow.value = null
     }
 
+    fun getGroqApiKey(): String? {
+        val stored = prefs.getString(KEY_GROQ_API_KEY, null)?.takeIf { it.isNotBlank() } ?: return null
+        return if (stored.startsWith(ENCRYPTED_PREFIX)) {
+            runCatching { decryptKey(stored.removePrefix(ENCRYPTED_PREFIX)) }.getOrNull()
+        } else stored
+    }
+
+    fun saveGroqApiKey(key: String) {
+        prefs.edit().putString(KEY_GROQ_API_KEY, encryptKey(key.trim())).apply()
+    }
+
+    fun clearGroqApiKey() {
+        prefs.edit().remove(KEY_GROQ_API_KEY).apply()
+    }
+
     private fun readCustomApiKey(): String? {
         val stored = prefs.getString(KEY_GEMINI_API_KEY, null)?.takeIf { it.isNotBlank() } ?: return null
         return if (stored.startsWith(ENCRYPTED_PREFIX)) {
@@ -121,6 +136,7 @@ class ApiKeyManager(context: Context) {
     companion object {
         private const val PREFS_NAME = "wearwise_secure_prefs"
         private const val KEY_GEMINI_API_KEY = "custom_gemini_api_key"
+        private const val KEY_GROQ_API_KEY = "custom_groq_api_key"
         private const val KEY_ALIAS = "wearwise_gemini_api_key"
         private const val ANDROID_KEY_STORE = "AndroidKeyStore"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"

@@ -7,6 +7,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -89,11 +90,14 @@ fun CommunityScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedPhoto by remember { mutableStateOf<Uri?>(null) }
     var caption by remember { mutableStateOf("") }
-    var shareComposerExpanded by rememberSaveable { mutableStateOf(true) }
+    var shareComposerExpanded by rememberSaveable { mutableStateOf(false) }
+    var privacyDetailsExpanded by rememberSaveable { mutableStateOf(false) }
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri -> selectedPhoto = uri }
+    ) { uri ->
+        if (uri != null) selectedPhoto = uri
+    }
 
     LaunchedEffect(viewModel) { viewModel.startFeed() }
 
@@ -103,6 +107,7 @@ fun CommunityScreen(
             selectedPhoto = null
             caption = ""
             shareComposerExpanded = false
+            privacyDetailsExpanded = false
         }
         snackbarHostState.showSnackbar(message)
         viewModel.dismissMessage()
@@ -139,7 +144,43 @@ fun CommunityScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
-                    if (shareComposerExpanded) {
+                    if (!shareComposerExpanded) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = CardElevated),
+                            border = BorderStroke(1.dp, CardBorder),
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { shareComposerExpanded = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(RoyalElectricViolet),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, tint = Color.White)
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f).padding(start = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text("Share a look", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                    Text(
+                                        if (selectedPhoto != null || caption.isNotBlank()) "Continue your draft"
+                                        else "Choose a photo and add a caption",
+                                        color = TextSecondary,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
+                        }
+                    } else {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = CardElevated),
                             border = BorderStroke(1.dp, CardBorder),
@@ -148,76 +189,111 @@ fun CommunityScreen(
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text("Share a look", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                                Text("Post a fashion photo and a short caption for other members.", color = TextSecondary, fontSize = 13.sp)
-                                selectedPhoto?.let { uri ->
-                                    AsyncImage(
-                                        model = uri,
-                                        contentDescription = "Selected community photo",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(210.dp)
-                                            .clip(RoundedCornerShape(14.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "Share a look",
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 17.sp,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                }
-                                OutlinedTextField(
-                                    value = caption,
-                                    onValueChange = { if (it.length <= 500) caption = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("Caption") },
-                                    supportingText = { Text("${caption.length}/500") },
-                                    minLines = 2,
-                                    maxLines = 4
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     TextButton(
+                                        enabled = !state.isPublishing,
+                                        onClick = { shareComposerExpanded = false }
+                                    ) { Text("Cancel") }
+                                }
+                                Text(
+                                    "Choose a photo first. Then add a caption for the community.",
+                                    color = TextSecondary,
+                                    fontSize = 13.sp
+                                )
+
+                                val photo = selectedPhoto
+                                if (photo == null) {
+                                    Button(
                                         onClick = {
-                                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                        }
+                                            photoPicker.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(14.dp)
                                     ) {
                                         Icon(Icons.Default.Image, contentDescription = null)
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(if (selectedPhoto == null) "Choose photo" else "Change photo")
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Choose photo")
                                     }
-                                    Spacer(Modifier.weight(1f))
+                                } else {
+                                    AsyncImage(
+                                        model = photo,
+                                        contentDescription = "Selected community photo",
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 280.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(CardBorder)
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(
+                                            enabled = !state.isPublishing,
+                                            onClick = {
+                                                photoPicker.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            }
+                                        ) { Text("Change photo") }
+                                        TextButton(
+                                            enabled = !state.isPublishing,
+                                            onClick = {
+                                                selectedPhoto = null
+                                                caption = ""
+                                                privacyDetailsExpanded = false
+                                            }
+                                        ) { Text("Remove photo") }
+                                    }
+                                    OutlinedTextField(
+                                        value = caption,
+                                        onValueChange = { if (it.length <= 500) caption = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("Caption") },
+                                        supportingText = { Text("${caption.length}/500") },
+                                        minLines = 2,
+                                        maxLines = 4,
+                                        enabled = !state.isPublishing
+                                    )
+                                    TextButton(
+                                        onClick = { privacyDetailsExpanded = !privacyDetailsExpanded },
+                                        enabled = !state.isPublishing
+                                    ) {
+                                        Text("Who can see this?")
+                                    }
+                                    if (privacyDetailsExpanded) {
+                                        Text(
+                                            "Only signed-in members can access the feed. Photo URLs are public, so share only photos you are comfortable making public.",
+                                            color = TextMuted,
+                                            fontSize = 11.sp
+                                        )
+                                    }
                                     Button(
-                                        enabled = selectedPhoto != null && caption.isNotBlank() && !state.isPublishing,
-                                        onClick = { selectedPhoto?.let { viewModel.publish(it, caption) } },
+                                        enabled = caption.isNotBlank() && !state.isPublishing,
+                                        onClick = { viewModel.publish(photo, caption.trim()) },
+                                        modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(14.dp)
                                     ) {
                                         if (state.isPublishing) {
-                                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                strokeWidth = 2.dp,
+                                                color = Color.White
+                                            )
                                             Spacer(Modifier.width(8.dp))
                                         }
-                                        Text(if (state.isPublishing) "Sharing…" else "Share")
+                                        Text(if (state.isPublishing) "Posting…" else "Post")
                                     }
                                 }
-                                Text(
-                                    "Feed access requires sign-in; photo URLs are public. Share only photos you are comfortable making public.",
-                                    color = TextMuted,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            IconButton(
-                                onClick = { shareComposerExpanded = true },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .background(RoyalElectricViolet, CircleShape)
-                            ) {
-                                Icon(
-                                    Icons.Default.Add,
-                                    contentDescription = "Share a look",
-                                    tint = Color.White
-                                )
                             }
                         }
                     }
@@ -369,8 +445,8 @@ private fun CommunityPostCard(
             AsyncImage(
                 model = post.imageUrl,
                 contentDescription = "Look shared by ${post.authorName}",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().height(330.dp).background(CardBorder)
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).background(CardBorder)
             )
             Text(post.caption, color = TextPrimary, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
             Row(

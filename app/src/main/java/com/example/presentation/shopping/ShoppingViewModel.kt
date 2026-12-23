@@ -14,6 +14,7 @@ import com.example.domain.repository.ShoppingRepository
 import com.example.domain.usecase.GetWeatherUseCase
 import com.example.domain.usecase.ManageWardrobeUseCase
 import com.example.domain.usecase.UserProfileUseCase
+import com.example.data.local.ApiKeyManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -51,7 +52,8 @@ class ShoppingViewModel(
     private val manageWardrobeUseCase: ManageWardrobeUseCase? = null,
     private val userProfileUseCase: UserProfileUseCase? = null,
     private val getWeatherUseCase: GetWeatherUseCase? = null,
-    private val feedbackRepository: OutfitFeedbackRepository? = null
+    private val feedbackRepository: OutfitFeedbackRepository? = null,
+    private val apiKeyManager: ApiKeyManager? = null
 ) : ViewModel() {
 
     val shoppingItems: StateFlow<List<ShoppingItem>> = shoppingRepository
@@ -63,6 +65,9 @@ class ShoppingViewModel(
         ?.observePurchaseHistory()
         ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
         ?: MutableStateFlow(emptyList())
+
+    private val _groqApiKey = MutableStateFlow(apiKeyManager?.getGroqApiKey())
+    val groqApiKey: StateFlow<String?> = _groqApiKey.asStateFlow()
 
     private val _uiState = MutableStateFlow(ShoppingUiState())
     val uiState: StateFlow<ShoppingUiState> = _uiState.asStateFlow()
@@ -201,6 +206,18 @@ class ShoppingViewModel(
     fun retryLastMessage() {
         val failed = _uiState.value.lastFailedMessage ?: return
         sendMessage(failed)
+    }
+
+    fun saveGroqApiKey(key: String) {
+        val cleanKey = key.trim()
+        if (cleanKey.isBlank()) return
+        apiKeyManager?.saveGroqApiKey(cleanKey)
+        _groqApiKey.value = cleanKey
+    }
+
+    fun clearGroqApiKey() {
+        apiKeyManager?.clearGroqApiKey()
+        _groqApiKey.value = null
     }
 
     fun clearChat() {

@@ -1,8 +1,10 @@
 package com.example.data.repository
 
+import com.example.data.local.ApiKeyManager
 import com.example.data.local.AppDatabase
 import com.example.data.mapper.toDomain
 import com.example.data.mapper.toEntity
+import com.example.data.remote.GroqChatClient
 import com.example.data.remote.ShoppingCloudStore
 import com.example.domain.model.ClothingItem
 import com.example.domain.model.ShoppingAnalysis
@@ -33,7 +35,8 @@ import kotlin.math.min
 class ShoppingRepositoryImpl(
     private val database: AppDatabase,
     private val cloudStore: ShoppingCloudStore,
-    private val connectivity: Flow<Boolean>
+    private val connectivity: Flow<Boolean>,
+    private val apiKeyManager: ApiKeyManager? = null
 ) : ShoppingRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _syncMessage = MutableStateFlow<String?>(null)
@@ -146,6 +149,29 @@ class ShoppingRepositoryImpl(
                         saved.category.contains(recommendation.category, true) ||
                         recommendation.category.contains(saved.category, true))
             }
+        }
+        apiKeyManager?.getGroqApiKey()?.takeIf { it.isNotBlank() }?.let { key ->
+            val prompt = buildString {
+                appendLine("Question: $question")
+                appendLine("Occasion: $occasion; weather: ${weather ?: "not available"}; budget: $currency ${"%.2f".format(java.util.Locale.US, remainingBudget)}.")
+                profile?.let { user ->
+                    appendLine("Style: ${user.stylePreferences.joinToString().ifBlank { "not set" }}.")
+                    appendLine("Favorite colors: ${user.favoriteColors.joinToString().ifBlank { "not set" }}.")
+                    appendLine("Avoid: ${user.avoidedColors.joinToString().ifBlank { "not set" }}.")
+                    appendLine("Color season: ${user.colorSeason}.")
+                }
+                appendLine("Closet (${wardrobe.size} items):")
+                wardrobe.take(60).forEach { item ->
+                    appendLine("- ${item.name}; ${item.category}/${item.subcategory}; ${item.color}; ${item.style}; ${item.occasion}.")
+                }
+                if (history.isNotEmpty()) {
+                    appendLine("Recent chat:")
+                    history.takeLast(10).forEach { message ->
+                        appendLine("${if (message.isUser) "User" else "Assistant"}: ${message.text.take(1200)}")
+                    }
+                }
+            }
+            return GroqChatClient.generate(key, prompt)
         }
         return when {
             wardrobe.isEmpty() ->
