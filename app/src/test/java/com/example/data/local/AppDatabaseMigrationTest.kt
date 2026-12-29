@@ -124,6 +124,56 @@ class AppDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `version 23 to 24 repairs shopping items table column defaults`() = runBlocking {
+        val name = "migration_23_to_24.db"
+        try {
+            createCurrentDatabase(name).withDatabase { database ->
+                seedRepresentativeRows(database)
+            }
+            context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { database ->
+                database.execSQL("CREATE TABLE shopping_items_legacy AS SELECT * FROM shopping_items")
+                database.execSQL("DROP TABLE shopping_items")
+                database.execSQL("""
+                    CREATE TABLE shopping_items (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        remoteId TEXT,
+                        ownerUid TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        estimatedPrice REAL NOT NULL,
+                        currency TEXT NOT NULL,
+                        shoppingUrl TEXT NOT NULL,
+                        reason TEXT NOT NULL,
+                        priority TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        favorite INTEGER NOT NULL,
+                        quantity INTEGER NOT NULL,
+                        actualPrice REAL,
+                        purchasedAt INTEGER,
+                        isDeleted INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                database.execSQL("INSERT INTO shopping_items SELECT * FROM shopping_items_legacy")
+                database.execSQL("DROP TABLE shopping_items_legacy")
+                database.version = 23
+            }
+
+            createCurrentDatabase(name).withDatabase { database ->
+                val sqlite = database.openHelper.writableDatabase
+                assertEquals(24, userVersion(sqlite))
+                assertEquals("1", columnDefault(sqlite, "shopping_items", "quantity"))
+                assertEquals("0", columnDefault(sqlite, "shopping_items", "isDeleted"))
+                val item = database.shoppingItemDao().snapshot().single()
+                assertEquals("Loafers", item.name)
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
     private fun createCurrentDatabase(name: String): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, name)
             .allowMainThreadQueries()

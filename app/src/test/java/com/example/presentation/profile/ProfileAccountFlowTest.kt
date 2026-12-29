@@ -181,8 +181,17 @@ class ProfileAccountFlowTest {
         assertEquals(ProfileSyncStatus.SYNCED, fixture.authentication.state.value.profileSyncStatus)
     }
 
-    private fun withFixture(test: suspend (Fixture) -> Unit) = runBlocking {
+    @org.junit.Before
+    fun setUp() {
         Dispatchers.setMain(Dispatchers.Unconfined)
+    }
+
+    @org.junit.After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun withFixture(test: suspend (Fixture) -> Unit) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
@@ -204,7 +213,6 @@ class ProfileAccountFlowTest {
         } finally {
             store.clear()
             database.close()
-            Dispatchers.resetMain()
         }
     }
 

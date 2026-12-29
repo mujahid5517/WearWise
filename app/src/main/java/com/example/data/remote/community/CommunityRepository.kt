@@ -18,18 +18,24 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.tasks.await
 
 class CommunityRepository(
-    private val auth: FirebaseAuth,
-    private val firestore: FirebaseFirestore,
-    private val photoStore: SupabaseCommunityPhotoStore
+    private val auth: FirebaseAuth? = null,
+    private val firestore: FirebaseFirestore? = null,
+    private val photoStore: SupabaseCommunityPhotoStore? = null
 ) {
-    private val posts = firestore.collection(POSTS)
-    val currentUserUid: String get() = auth.currentUser?.uid.orEmpty()
+    private val posts get() = firestore?.collection(POSTS)
+    val currentUserUid: String get() = auth?.currentUser?.uid.orEmpty()
 
     fun observeFeed(): Flow<List<CommunityPost>> = callbackFlow {
-        val registration = posts
+        val currentPosts = posts ?: run {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        val registration = currentPosts
             .whereEqualTo("visibility", VISIBILITY_PUBLIC)
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(FEED_PAGE_SIZE)
@@ -55,17 +61,19 @@ class CommunityRepository(
     }
 
     suspend fun publish(uri: Uri, caption: String): String {
-        val user = auth.currentUser ?: error("Sign in to share an outfit.")
+        val user = auth?.currentUser ?: error("Sign in to share an outfit.")
+        val currentPosts = posts ?: error("Firestore is not configured.")
+        val currentPhotoStore = photoStore ?: error("Photo storage is not configured.")
         val cleanedCaption = caption.trim()
         require(cleanedCaption.isNotEmpty()) { "Write a caption before sharing." }
         require(cleanedCaption.length <= MAX_CAPTION_LENGTH) {
             "Caption must be $MAX_CAPTION_LENGTH characters or less."
         }
 
-        val uploaded = photoStore.upload(uri)
+        val uploaded = currentPhotoStore.upload(uri)
         val name = user.displayName?.trim()?.take(MAX_AUTHOR_NAME_LENGTH)
             ?.takeIf(String::isNotBlank) ?: "WearWise member"
-        val post = posts.document()
+        val post = currentPosts.document()
         try {
             post.set(
                 mapOf(
@@ -80,12 +88,12 @@ class CommunityRepository(
             ).await()
         } catch (cancelled: CancellationException) {
             val cleanupError = withContext(NonCancellable) {
-                runCatching { photoStore.delete(uploaded.path) }.exceptionOrNull()
+                runCatching { currentPhotoStore.delete(uploaded.path) }.exceptionOrNull()
             }
             cleanupError?.let(cancelled::addSuppressed)
             throw cancelled
         } catch (writeError: Exception) {
-            val cleanupError = runCatching { photoStore.delete(uploaded.path) }.exceptionOrNull()
+            val cleanupError = runCatching { currentPhotoStore.delete(uploaded.path) }.exceptionOrNull()
             if (cleanupError != null) {
                 writeError.addSuppressed(cleanupError)
                 throw IOException(
@@ -100,8 +108,9 @@ class CommunityRepository(
 
     /** Removes the post's engagement data before deleting the parent and its public photo. */
     suspend fun deletePost(postId: String): Boolean {
-        val user = auth.currentUser ?: error("Sign in to delete a post.")
-        val postRef = posts.document(postId)
+        val user = auth?.currentUser ?: error("Sign in to delete a post.")
+        val currentPosts = posts ?: return false
+        val postRef = currentPosts.document(postId)
         val snapshot = postRef.get().await()
         require(snapshot.exists() && snapshot.getString("authorUid") == user.uid) {
             "You can only delete your own post."
@@ -116,7 +125,6 @@ class CommunityRepository(
 
         try {
             if (visibility == VISIBILITY_PUBLIC) {
-                // Hide the post and prevent new likes/comments while its children are removed.
                 deletionStarted = true
                 postRef.update(
                     mapOf(
@@ -150,11 +158,11 @@ class CommunityRepository(
         }
 
         return try {
-            photoStore.delete(imagePath)
+            photoStore?.delete(imagePath)
             true
         } catch (cancelled: CancellationException) {
             val cleanupError = withContext(NonCancellable) {
-                runCatching { photoStore.delete(imagePath) }.exceptionOrNull()
+                runCatching { photoStore?.delete(imagePath) }.exceptionOrNull()
             }
             cleanupError?.let(cancelled::addSuppressed)
             throw cancelled
@@ -164,11 +172,12 @@ class CommunityRepository(
     }
 
     private suspend fun deleteSubcollectionInBatches(collection: CollectionReference) {
+        val currentFirestore = firestore ?: return
         while (true) {
             val documents = collection.limit(DELETE_BATCH_SIZE).get().await().documents
             if (documents.isEmpty()) return
 
-            val batch = firestore.batch()
+            val batch = currentFirestore.batch()
             documents.forEach { document -> batch.delete(document.reference) }
             batch.commit().await()
         }
@@ -184,21 +193,24 @@ class CommunityRepository(
     }
 
     suspend fun getLikedPostIds(postIds: List<String>): Set<String> {
-        val uid = auth.currentUser?.uid ?: error("Sign in to view community likes.")
+        val uid = auth?.currentUser?.uid ?: return emptySet()
+        val currentPosts = posts ?: return emptySet()
         return coroutineScope {
             postIds.distinct().take(FEED_PAGE_SIZE.toInt()).map { postId ->
                 async {
-                    postId to posts.document(postId).collection(LIKES).document(uid).get().await().exists()
+                    postId to (currentPosts.document(postId).collection(LIKES).document(uid).get().await().exists())
                 }
             }.awaitAll().filter { (_, liked) -> liked }.mapTo(mutableSetOf()) { (postId, _) -> postId }
         }
     }
 
     suspend fun toggleLike(postId: String): Boolean {
-        val uid = auth.currentUser?.uid ?: error("Sign in to like a post.")
-        val postRef = posts.document(postId)
+        val uid = auth?.currentUser?.uid ?: error("Sign in to like a post.")
+        val currentPosts = posts ?: return false
+        val currentFirestore = firestore ?: return false
+        val postRef = currentPosts.document(postId)
         val likeRef = postRef.collection(LIKES).document(uid)
-        return firestore.runTransaction { transaction ->
+        return currentFirestore.runTransaction { transaction ->
             val postSnapshot = transaction.get(postRef)
             check(postSnapshot.exists() && postSnapshot.getString("visibility") == VISIBILITY_PUBLIC) {
                 "This post is no longer available."
@@ -218,8 +230,9 @@ class CommunityRepository(
     }
 
     suspend fun getComments(postId: String): List<CommunityComment> {
-        require(auth.currentUser != null) { "Sign in to view comments." }
-        return posts.document(postId).collection(COMMENTS)
+        val currentPosts = posts ?: return emptyList()
+        require(auth?.currentUser != null) { "Sign in to view comments." }
+        return currentPosts.document(postId).collection(COMMENTS)
             .orderBy("createdAt", Query.Direction.ASCENDING)
             .limit(COMMENT_PAGE_SIZE)
             .get().await().documents.mapNotNull { document ->
@@ -235,7 +248,8 @@ class CommunityRepository(
     }
 
     suspend fun addComment(postId: String, text: String) {
-        val user = auth.currentUser ?: error("Sign in to comment.")
+        val user = auth?.currentUser ?: error("Sign in to comment.")
+        val currentPosts = posts ?: error("Firestore is not available.")
         val cleanedText = text.trim()
         require(cleanedText.isNotEmpty()) { "Write a comment first." }
         require(cleanedText.length <= MAX_COMMENT_LENGTH) {
@@ -243,7 +257,7 @@ class CommunityRepository(
         }
         val name = user.displayName?.trim()?.take(MAX_AUTHOR_NAME_LENGTH)
             ?.takeIf(String::isNotBlank) ?: "WearWise member"
-        posts.document(postId).collection(COMMENTS).add(
+        currentPosts.document(postId).collection(COMMENTS).add(
             mapOf(
                 "authorUid" to user.uid,
                 "authorName" to name,
@@ -254,8 +268,9 @@ class CommunityRepository(
     }
 
     suspend fun deleteComment(postId: String, commentId: String) {
-        val uid = auth.currentUser?.uid ?: error("Sign in to delete a comment.")
-        val commentRef = posts.document(postId).collection(COMMENTS).document(commentId)
+        val uid = auth?.currentUser?.uid ?: error("Sign in to delete a comment.")
+        val currentPosts = posts ?: return
+        val commentRef = currentPosts.document(postId).collection(COMMENTS).document(commentId)
         val comment = commentRef.get().await()
         require(comment.getString("authorUid") == uid) { "You can only delete your own comment." }
         commentRef.delete().await()
