@@ -4,67 +4,63 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.example.data.local.AppFontSize
+import com.example.data.local.AppFontType
 
-private val WearWiseDarkColorScheme = darkColorScheme(
-    primary = RoyalElectricViolet,
-    onPrimary = Color.White,
-    primaryContainer = RoyalVioletDark,
-    onPrimaryContainer = Color(0xFFE0E7FF),
-    secondary = CoutureAmber,
-    onSecondary = ObsidianBlack,
-    secondaryContainer = Color(0xFF452B05),
-    onSecondaryContainer = CoutureAmberLight,
-    tertiary = CoutureEmerald,
-    onTertiary = ObsidianBlack,
-    background = DarkNavyBg,
-    onBackground = TextPrimary,
-    surface = CardElevated,
-    onSurface = TextPrimary,
-    surfaceVariant = Color(0xFF1B2032),
-    onSurfaceVariant = TextSecondary,
-    outline = CardBorder,
-    outlineVariant = Color(0xFF2E364F),
-    error = CoutureRose,
-    onError = Color.White
+private val editorialShapes = Shapes(
+    extraSmall = RoundedCornerShape(0.dp),
+    small = RoundedCornerShape(0.dp),
+    medium = RoundedCornerShape(0.dp),
+    large = RoundedCornerShape(0.dp),
+    extraLarge = RoundedCornerShape(0.dp)
 )
 
-private val WearWiseLightColorScheme = lightColorScheme(
-    primary = RoyalElectricViolet,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFE0E7FF),
-    onPrimaryContainer = RoyalVioletDark,
-    secondary = Color(0xFF9A5700),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFEF3C7),
-    onSecondaryContainer = Color(0xFF78350F),
-    tertiary = Color(0xFF047857),
-    onTertiary = Color.White,
-    background = Color(0xFFF7F8FC),
-    onBackground = Color(0xFF171923),
-    surface = Color.White,
-    onSurface = Color(0xFF171923),
-    surfaceVariant = Color(0xFFF0F1F7),
-    onSurfaceVariant = Color(0xFF687085),
-    outline = Color(0xFFE5E7EF),
-    outlineVariant = Color(0xFFD8DCE8),
-    error = Color(0xFFCF304B),
-    onError = Color.White
+private val lightScheme = lightColorScheme(
+    primary = Color(0xFF141518), onPrimary = Color.White, primaryContainer = Color(0xFF5C5349), onPrimaryContainer = Color.White,
+    secondary = Color(0xFFB45309), onSecondary = Color.White, secondaryContainer = Color(0xFFFEF3C7), onSecondaryContainer = Color(0xFF78350F),
+    tertiary = Color(0xFF464039), onTertiary = Color.White, background = Color(0xFFF8F7F4), onBackground = Color(0xFF141518),
+    surface = Color(0xFFF8F7F4), onSurface = Color(0xFF141518), surfaceVariant = Color(0xFFF1EFEA), onSurfaceVariant = Color(0xFF575550),
+    outline = Color(0xFF78756E), outlineVariant = Color(0xFFE2DFD7), error = Color(0xFFBE123C), onError = Color.White
+)
+private val darkScheme = darkColorScheme(
+    primary = Color(0xFFD6C9DE), onPrimary = Color(0xFF141017), primaryContainer = Color(0xFF7A5F87), onPrimaryContainer = Color.White,
+    secondary = Color(0xFFD6C9DE), onSecondary = Color(0xFF141017), secondaryContainer = Color(0xFF4A3C54), onSecondaryContainer = Color(0xFFF4EFF6),
+    background = Color(0xFF141017), onBackground = Color(0xFFF4EFF6), surface = Color(0xFF141017), onSurface = Color(0xFFF4EFF6),
+    surfaceVariant = Color(0xFF201926), onSurfaceVariant = Color(0xFFD6C9DE), outline = Color(0xFF8B7898), outlineVariant = Color(0xFF4A3C54),
+    error = Color(0xFFFB7185), onError = Color(0xFF141017)
 )
 
 @Composable
 fun WearWiseTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
+    fontType: AppFontType = AppFontType.MODERN_SANS,
+    fontSize: AppFontSize = AppFontSize.DEFAULT
 ) {
     SideEffect { WearWisePalette.update(darkTheme) }
-    MaterialTheme(
-        colorScheme = if (darkTheme) WearWiseDarkColorScheme else WearWiseLightColorScheme,
-        typography = Typography,
-        content = content
-    )
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(
+            density = density.density,
+            fontScale = density.fontScale * fontSize.scale
+        )
+    ) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) darkScheme else lightScheme,
+            typography = wearWiseTypography(fontType),
+            shapes = editorialShapes,
+            content = content
+        )
+    }
 }
 
 @Composable
@@ -72,6 +68,4 @@ fun MyApplicationTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
-) {
-    WearWiseTheme(darkTheme = darkTheme, content = content)
-}
+) = WearWiseTheme(darkTheme, content)

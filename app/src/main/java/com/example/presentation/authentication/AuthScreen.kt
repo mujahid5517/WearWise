@@ -72,9 +72,131 @@ import com.example.ui.theme.RoyalElectricViolet
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.PlayfairDisplay
 
 @Composable
 fun WelcomeScreen(
+    onNavigateToCreateAccount: () -> Unit,
+    onNavigateToSignIn: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkNavyBg)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .testTag("welcome_screen"),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(36.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Image(
+                painter = painterResource(WearWiseDrawables.WearWiseIcon),
+                contentDescription = "WearWise logo",
+                modifier = Modifier.size(26.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "WEARWISE",
+                color = TextPrimary,
+                fontFamily = PlayfairDisplay,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 17.sp,
+                letterSpacing = 1.5.sp
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(modifier = Modifier.fillMaxWidth().height(188.dp)) {
+            Image(
+                painter = painterResource(WearWiseDrawables.WelcomeFittingRoom),
+                contentDescription = "Fitting room with a selected outfit",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                Modifier.align(Alignment.BottomStart)
+                    .background(Color(0xCC141518))
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    "Hanger   Oatmeal blazer · selected",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(modifier = Modifier.fillMaxWidth().height(188.dp)) {
+            Image(
+                painter = painterResource(WearWiseDrawables.WelcomeMirror),
+                contentDescription = "Person choosing a jacket by a fitting room mirror",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                Modifier.align(Alignment.BottomEnd)
+                    .background(Color(0xCC141518))
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+            ) {
+                Text("For Her", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(
+            "See every outfit on you\nbefore you dress.",
+            color = TextPrimary,
+            fontFamily = PlayfairDisplay,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Your private fitting mirror. Build looks from your closet, then see how they come together.",
+            color = TextSecondary,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Your closet", "Try it on", "WearWise AI").forEach { label ->
+                Box(
+                    Modifier
+                        .background(CardElevated)
+                        .border(1.dp, CardBorder)
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Text(label, color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        WearWiseButton(
+            text = "Create account",
+            onClick = onNavigateToCreateAccount,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = onNavigateToSignIn,
+            shape = RoundedCornerShape(0.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = CardElevated, contentColor = TextPrimary),
+            modifier = Modifier.fillMaxWidth().height(48.dp).border(1.dp, CardBorder).testTag("signin_button")
+        ) {
+            Text("Sign in", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(14.dp))
+    }
+}
+
+@Composable
+private fun LegacyWelcomeScreen(
     onNavigateToCreateAccount: () -> Unit,
     onNavigateToSignIn: () -> Unit
 ) {
@@ -120,9 +242,9 @@ fun WelcomeScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .background(Color(0xCC0B0D14))
-                    .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                    .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 Text(
@@ -136,9 +258,9 @@ fun WelcomeScreen(
 
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .background(Color(0xCC0B0D14))
-                    .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                    .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -253,7 +375,7 @@ fun WelcomeScreen(
 
             Button(
                 onClick = onNavigateToSignIn,
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(0.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = CardElevated,
                     contentColor = TextPrimary
@@ -261,7 +383,7 @@ fun WelcomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
-                    .border(1.dp, CardBorder, RoundedCornerShape(28.dp))
+                    .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                     .testTag("signin_button")
             ) {
                 Text(
@@ -293,9 +415,9 @@ private fun FeaturePill(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(CardElevated.copy(alpha = 0.85f))
-            .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+            .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
             .padding(12.dp)
     ) {
         Column {
@@ -379,7 +501,7 @@ fun CreateAccountScreen(
 
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(CardElevated)
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
@@ -417,9 +539,9 @@ fun CreateAccountScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(CardElevated)
-                .border(1.dp, CardBorder, RoundedCornerShape(20.dp))
+                .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                 .padding(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -444,7 +566,7 @@ fun CreateAccountScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(0.dp))
                                 .background(Color(0x33F59E0B))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
@@ -500,7 +622,7 @@ fun CreateAccountScreen(
             leadingIcon = {
                 Icon(Icons.Default.Person, contentDescription = null, tint = RoyalElectricViolet)
             },
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(0.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = CardElevated,
                 unfocusedContainerColor = CardElevated,
@@ -545,7 +667,7 @@ fun CreateAccountScreen(
                 Icon(Icons.Default.Email, contentDescription = null, tint = RoyalElectricViolet)
             },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(0.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = CardElevated,
                 unfocusedContainerColor = CardElevated,
@@ -598,7 +720,7 @@ fun CreateAccountScreen(
                     )
                 }
             },
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(0.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = CardElevated,
                 unfocusedContainerColor = CardElevated,
@@ -655,9 +777,9 @@ fun CreateAccountScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(CardElevated)
-                .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
+                .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                 .clickable { onContinue() }
                 .padding(14.dp)
         ) {
@@ -690,7 +812,7 @@ fun CreateAccountScreen(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(Color(0x3310B981))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {

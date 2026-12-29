@@ -72,13 +72,13 @@ fun TripDetailScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = Color.White
+                        tint = TextPrimary
                     )
                 }
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = state.trip?.destination?.uppercase() ?: "TRIP DETAILS",
-                    color = Color.White,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
                     letterSpacing = 1.sp
@@ -112,7 +112,7 @@ fun TripDetailScreen(
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Delete Trip",
-                        tint = Color.White.copy(alpha = 0.7f)
+                        tint = TextPrimary.copy(alpha = 0.7f)
                     )
                 }
             }
@@ -126,7 +126,7 @@ fun TripDetailScreen(
             val trip = state.trip
             if (trip == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Trip not found.", color = Color.White)
+                    Text("Trip not found.", color = TextPrimary)
                 }
             } else {
                 val packedCount = trip.packingList.count { it.isPacked }
@@ -166,11 +166,11 @@ fun TripDetailScreen(
                                 }
                                 Surface(
                                     color = RoyalElectricViolet.copy(alpha = 0.3f),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(0.dp)
                                 ) {
                                     Text(
                                         text = trip.occasion,
-                                        color = Color.White,
+                                        color = TextPrimary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -179,12 +179,12 @@ fun TripDetailScreen(
                             }
                             Text(
                                 text = "Dates: ${trip.departureDate} → ${trip.returnDate}",
-                                color = Color.White.copy(alpha = 0.8f),
+                                color = TextPrimary.copy(alpha = 0.8f),
                                 fontSize = 13.sp
                             )
                             Text(
                                 text = "Weather Forecast: ${trip.weatherPreference}",
-                                color = Color.White.copy(alpha = 0.6f),
+                                color = TextPrimary.copy(alpha = 0.6f),
                                 fontSize = 12.sp
                             )
 
@@ -213,7 +213,7 @@ fun TripDetailScreen(
                                         )
                                         Text(
                                             text = "${trip.transportMode} · ${trip.travelDistanceKm} km",
-                                            color = Color.White.copy(alpha = 0.7f),
+                                            color = TextPrimary.copy(alpha = 0.7f),
                                             fontSize = 12.sp
                                         )
                                     }
@@ -234,7 +234,7 @@ fun TripDetailScreen(
                             ) {
                                 Text(
                                     text = "Packing Progress",
-                                    color = Color.White.copy(alpha = 0.8f),
+                                    color = TextPrimary.copy(alpha = 0.8f),
                                     fontSize = 12.sp
                                 )
                                 Text(
@@ -249,9 +249,9 @@ fun TripDetailScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(6.dp)
-                                    .clip(RoundedCornerShape(3.dp)),
+                                    .clip(RoundedCornerShape(0.dp)),
                                 color = if (packedCount == totalCount && totalCount > 0) CoutureEmerald else CoutureAmber,
-                                trackColor = Color.White.copy(alpha = 0.1f)
+                                trackColor = TextPrimary.copy(alpha = 0.1f)
                             )
                         }
                     }
@@ -261,9 +261,9 @@ fun TripDetailScreen(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp)),
+                                .clip(RoundedCornerShape(0.dp)),
                             color = WarningContainer,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(0.dp),
                             border = androidx.compose.foundation.BorderStroke(1.dp, CoutureAmber)
                         ) {
                             Column(
@@ -299,7 +299,7 @@ fun TripDetailScreen(
                                         Icon(
                                             imageVector = Icons.Default.Close,
                                             contentDescription = "Dismiss",
-                                            tint = Color.White.copy(alpha = 0.6f),
+                                            tint = TextPrimary.copy(alpha = 0.6f),
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -308,26 +308,26 @@ fun TripDetailScreen(
                                 Text(
                                     text = trip.repackingAlert,
                                     fontSize = 12.sp,
-                                    color = Color.White,
+                                    color = TextPrimary,
                                     lineHeight = 16.sp
                                 )
 
                                 Button(
                                     onClick = viewModel::autoApplyRepackingRecommendations,
                                     colors = ButtonDefaults.buttonColors(containerColor = CoutureAmber),
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(0.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Add,
                                         contentDescription = null,
-                                        tint = Color.Black,
+                                        tint = MaterialTheme.colorScheme.onSecondary,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = "Auto-Add Missing Items to Checklist",
-                                        color = Color.Black,
+                                        color = MaterialTheme.colorScheme.onSecondary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -372,14 +372,14 @@ fun TripDetailScreen(
                                     onClick = { viewModel.setAllItemsPacked(false) },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
-                                    Text("Unpack All", fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
+                                    Text("Unpack All", fontSize = 11.sp, color = TextPrimary.copy(alpha = 0.6f))
                                 }
                             }
                             Button(
                                 onClick = { showAddItemDialog = true },
                                 colors = ButtonDefaults.buttonColors(containerColor = RoyalElectricViolet),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                shape = RoundedCornerShape(8.dp)
+                                shape = RoundedCornerShape(0.dp)
                             ) {
                                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -418,7 +418,7 @@ fun TripDetailScreen(
                                         )
                                         Text(
                                             text = "${items.count { it.isPacked }}/${items.size}",
-                                            color = Color.White.copy(alpha = 0.5f),
+                                            color = TextPrimary.copy(alpha = 0.5f),
                                             fontSize = 11.sp
                                         )
                                     }
@@ -472,7 +472,7 @@ private fun AddCustomItemDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Packing Item", color = Color.White, fontWeight = FontWeight.Bold) },
+        title = { Text("Add Packing Item", color = TextPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -482,15 +482,15 @@ private fun AddCustomItemDialog(
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = CoutureAmber,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                        unfocusedBorderColor = TextPrimary.copy(alpha = 0.3f),
                         focusedLabelColor = CoutureAmber,
-                        unfocusedLabelColor = Color.White.copy(alpha = 0.6f),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
+                        unfocusedLabelColor = TextPrimary.copy(alpha = 0.6f),
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
                     )
                 )
 
-                Text("Category:", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                Text("Category:", color = TextPrimary.copy(alpha = 0.8f), fontSize = 12.sp)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -500,14 +500,14 @@ private fun AddCustomItemDialog(
                         val isSelected = selectedCategory == cat
                         Surface(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(0.dp))
                                 .clickable { selectedCategory = cat },
                             color = if (isSelected) CoutureAmber else CardElevated,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(0.dp)
                         ) {
                             Text(
                                 text = cat,
-                                color = if (isSelected) Color.Black else Color.White,
+                                color = if (isSelected) MaterialTheme.colorScheme.onSecondary else TextPrimary,
                                 fontSize = 10.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
@@ -526,12 +526,12 @@ private fun AddCustomItemDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = CoutureAmber)
             ) {
-                Text("Add", color = Color.Black, fontWeight = FontWeight.Bold)
+                Text("Add", color = MaterialTheme.colorScheme.onSecondary, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = Color.White.copy(alpha = 0.6f))
+                Text("Cancel", color = TextPrimary.copy(alpha = 0.6f))
             }
         },
         containerColor = DarkNavyBg
@@ -547,10 +547,10 @@ private fun PackingItemRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(0.dp))
             .clickable(onClick = onToggle),
         color = CardElevated,
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(0.dp)
     ) {
         Row(
             modifier = Modifier
@@ -567,13 +567,13 @@ private fun PackingItemRow(
                 Icon(
                     imageVector = if (item.isPacked) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                     contentDescription = null,
-                    tint = if (item.isPacked) CoutureEmerald else Color.White.copy(alpha = 0.5f),
+                    tint = if (item.isPacked) CoutureEmerald else TextPrimary.copy(alpha = 0.5f),
                     modifier = Modifier.size(22.dp)
                 )
                 Column {
                     Text(
                         text = item.itemName,
-                        color = if (item.isPacked) Color.White.copy(alpha = 0.45f) else Color.White,
+                        color = if (item.isPacked) TextPrimary.copy(alpha = 0.45f) else TextPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -590,7 +590,7 @@ private fun PackingItemRow(
                 if (item.isPacked) {
                     Surface(
                         color = CoutureEmerald.copy(alpha = 0.15f),
-                        shape = RoundedCornerShape(6.dp)
+                        shape = RoundedCornerShape(0.dp)
                     ) {
                         Text(
                             text = "Packed",
@@ -608,7 +608,7 @@ private fun PackingItemRow(
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Remove item",
-                        tint = Color.White.copy(alpha = 0.3f),
+                        tint = TextPrimary.copy(alpha = 0.3f),
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -628,7 +628,7 @@ private fun DayOutfitCard(dayOutfit: TripDayOutfit) {
             ) {
                 Surface(
                     color = CoutureAmber.copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(6.dp)
+                    shape = RoundedCornerShape(0.dp)
                 ) {
                     Text(
                         text = "Day ${dayOutfit.dayNumber} • ${dayOutfit.dateStr}",
@@ -641,20 +641,20 @@ private fun DayOutfitCard(dayOutfit: TripDayOutfit) {
             }
             Text(
                 text = dayOutfit.outfitTitle,
-                color = Color.White,
+                color = TextPrimary,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp
             )
             Text(
                 text = dayOutfit.rationale,
-                color = Color.White.copy(alpha = 0.8f),
+                color = TextPrimary.copy(alpha = 0.8f),
                 fontSize = 12.sp,
                 lineHeight = 16.sp
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "Outfit Pieces:",
-                color = Color.White.copy(alpha = 0.6f),
+                color = TextPrimary.copy(alpha = 0.6f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -666,12 +666,12 @@ private fun DayOutfitCard(dayOutfit: TripDayOutfit) {
                     Box(
                         modifier = Modifier
                             .size(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(RoyalElectricViolet)
                     )
                     Text(
                         text = itemName,
-                        color = Color.White,
+                        color = TextPrimary,
                         fontSize = 13.sp
                     )
                 }

@@ -134,25 +134,6 @@ class ShoppingViewModel(
     }
 
     private fun loadWardrobeAndProfile() {
-        val wardrobeFlow = manageWardrobeUseCase?.getAllItems()
-        val profileFlow = userProfileUseCase?.getProfile()
-
-        if (wardrobeFlow != null && profileFlow != null) {
-            viewModelScope.launch {
-                combine(wardrobeFlow, profileFlow) { wardrobe, profile ->
-                    _wardrobeItems.value = wardrobe
-                    _userProfile.value = profile
-                    val name = profile?.nickname?.ifBlank { profile.firstName }?.takeIf { it.isNotBlank() } ?: "User"
-                    _uiState.value.copy(
-                        wardrobeCount = _uiState.value.demoWardrobeScenario?.items?.size ?: wardrobe.size,
-                        profileName = name
-                    )
-                }.catch {
-                    emit(_uiState.value)
-                }.collect { newState ->
-                    _uiState.value = newState
-                    refreshRecommendations()
-                }
         val wardrobeFlow = manageWardrobeUseCase?.getAllItems() ?: return
         val profileFlow = userProfileUseCase?.getProfile() ?: return
         viewModelScope.launch {
@@ -230,10 +211,6 @@ class ShoppingViewModel(
         }
 
         val assistantWardrobe = activeWardrobeItems()
-        val userMsg = ShoppingChatMessage(text = trimmed, isUser = true)
-        val currentMessages = _uiState.value.messages + userMsg
-
-        _uiState.value = _uiState.value.copy(
         val beforeSend = _uiState.value
         val currentMessages = beforeSend.messages + ShoppingChatMessage(question, isUser = true)
         _uiState.value = beforeSend.copy(
@@ -286,18 +263,6 @@ class ShoppingViewModel(
 
     fun retryLastMessage() {
         _uiState.value.lastFailedMessage?.let(::sendMessage)
-    }
-
-    fun saveGroqApiKey(key: String) {
-        val cleanKey = key.trim()
-        if (cleanKey.isBlank()) return
-        apiKeyManager?.saveGroqApiKey(cleanKey)
-        _groqApiKey.value = cleanKey
-    }
-
-    fun clearGroqApiKey() {
-        apiKeyManager?.clearGroqApiKey()
-        _groqApiKey.value = null
     }
 
     fun clearChat() {

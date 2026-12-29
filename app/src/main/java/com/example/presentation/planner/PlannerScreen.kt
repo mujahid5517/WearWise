@@ -114,6 +114,7 @@ import com.example.presentation.common.WearWiseDrawables
 import com.example.presentation.common.WearWiseTopBar
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardElevated
+import com.example.ui.theme.CardSelected
 import com.example.ui.theme.CoutureAmber
 import com.example.ui.theme.CoutureEmerald
 import com.example.ui.theme.DarkNavyBg
@@ -761,7 +762,7 @@ private fun LegacyPlannerScreen(
             // Header (Image 17)
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .background(CardElevated)
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
@@ -885,9 +886,9 @@ private fun LegacyPlannerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .background(WarningContainer)
-                    .border(1.dp, CoutureAmber.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                    .border(1.dp, CoutureAmber.copy(alpha = 0.5f), RoundedCornerShape(0.dp))
                     .padding(14.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -982,7 +983,7 @@ private fun WardrobeOutfitDialog(
                             val image = item.imageUri ?: item.imageUrl ?: item.imageRes ?: item.catalogAssetName?.let {
                                 context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 }
                             }
-                            if (image != null) AsyncImage(image, item.name, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                            if (image != null) AsyncImage(image, item.name, Modifier.size(48.dp).clip(RoundedCornerShape(0.dp)), contentScale = ContentScale.Crop)
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(item.name, fontWeight = FontWeight.Bold)
@@ -1013,9 +1014,9 @@ private fun DayScheduleCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(CardElevated)
-            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(0.dp))
             .padding(14.dp)
     ) {
         Column {
@@ -1048,7 +1049,7 @@ private fun DayScheduleCard(
                 if (item.isWorn) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(Color(0x3310B981))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
@@ -1057,7 +1058,7 @@ private fun DayScheduleCard(
                 } else if (item.isToday) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(RoyalElectricViolet)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
@@ -1080,7 +1081,7 @@ private fun DayScheduleCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(52.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(0.dp))
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                 }
@@ -1145,6 +1146,8 @@ fun PlannerScreen(
     var showRecommendationDetails by remember { mutableStateOf(false) }
     var selectedCardDate by remember { mutableStateOf<LocalDate?>(null) }
     var showRegenerateConfirmation by remember { mutableStateOf(false) }
+    var showPlanOptions by remember { mutableStateOf(false) }
+    var showWeatherDetails by remember { mutableStateOf(false) }
     var initialItems by remember { mutableStateOf(emptyList<ClothingItem>()) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it }) requestPlannerLocation(context, viewModel)
@@ -1179,103 +1182,107 @@ fun PlannerScreen(
     Column(Modifier.fillMaxSize().background(DarkNavyBg).testTag("planner_screen")) {
         WearWiseTopBar(title = "WEARWISE", subtitle = "WEEKLY STYLE PLANNER", userAvatarRes = WearWiseDrawables.UserAvatar, onAvatarClick = onNavigateToProfile)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp)) {
-            Text("Plan your week", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimary)
-            Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault())), color = TextSecondary, fontSize = 12.sp)
-            Spacer(Modifier.height(14.dp))
-            WeatherDashboardCard(weather, location, loading, weatherError, visibleSuggestion, fahrenheit,
-                onRefresh = { viewModel.refreshWeather(force = true) },
-                onChooseCity = { cityDialog = true }, onUseLocation = requestLocation,
-                onToggleUnit = viewModel::toggleTemperatureUnit,
-                onSaveRecommendation = {
-                    visibleSuggestion?.let { suggestionToSave ->
-                        viewModel.saveWeatherRecommendation(suggestionToSave) { created ->
-                            Toast.makeText(context, if (created) "Weather recommendation saved" else "This recommendation is already saved", Toast.LENGTH_SHORT).show()
-                        }
+            Text(
+                "This Week",
+                fontSize = 28.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = com.example.ui.theme.PlayfairDisplay,
+                color = TextPrimary
+            )
+            WearWiseCard(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { viewModel.moveWeek(-1) }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Previous week", tint = TextSecondary)
                     }
-                },
-                onViewRecommendation = { showRecommendationDetails = true })
-            Spacer(Modifier.height(14.dp))
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable { onNavigateToTrips() },
-                color = RoyalElectricViolet.copy(alpha = 0.15f),
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, RoyalElectricViolet.copy(alpha = 0.4f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(CoutureAmber.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
+                    Text(
+                        "${weekStart.format(DateTimeFormatter.ofPattern("MMM d"))} – ${weekStart.plusDays(6).format(DateTimeFormatter.ofPattern("MMM d"))}",
+                        Modifier.weight(1f),
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End
+                    )
+                    IconButton(onClick = { viewModel.moveWeek(1) }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, "Next week", tint = TextSecondary)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    days.forEach { date ->
+                        val dayForecast = weather?.daily?.firstOrNull { it.date == date.toString() }
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(0.dp))
+                                .background(if (selectedDate == date) RoyalElectricViolet else Color.Transparent)
+                                .clickable { viewModel.selectDate(date) }
+                                .padding(vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.FlightTakeoff,
-                                contentDescription = null,
-                                tint = CoutureAmber,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Column {
                             Text(
-                                text = "AI Travel Packing Assistant",
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                date.dayOfWeek.name.take(3).lowercase().replaceFirstChar(Char::uppercase),
+                                color = if (selectedDate == date) Color.White else TextSecondary,
+                                fontSize = 9.sp
                             )
                             Text(
-                                text = "Create trips, generate packing lists & daily itineraries",
-                                color = TextSecondary,
-                                fontSize = 11.sp
+                                weatherEmoji(dayForecast?.weatherCode),
+                                fontSize = 14.sp,
+                                modifier = Modifier.padding(vertical = 2.dp)
+                            )
+                            Text(
+                                dayForecast?.highC?.weatherTemperature(fahrenheit) ?: "–",
+                                color = if (selectedDate == date) Color.White else TextPrimary,
+                                fontSize = 10.sp,
+                                fontFamily = com.example.ui.theme.WearWiseMono
                             )
                         }
                     }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "Open Trips",
-                        tint = CoutureAmber,
-                        modifier = Modifier.size(18.dp)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            val openDays = days.count { plansByDate[it.toString()] == null }
+            WearWiseCard(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("$openDays open days left", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                        Text("Match looks to your forecast", color = TextSecondary, fontSize = 12.sp)
+                    }
+                    WearWiseButton(
+                        text = if (weeklyPlanLoading) "Planning..." else "Auto-Fill",
+                        onClick = {
+                            viewModel.generateWeeklyPlan(weekStart, regenerate = false) { count ->
+                                Toast.makeText(context, "$count outfits planned", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        enabled = !weeklyPlanLoading && openDays > 0,
+                        modifier = Modifier.width(118.dp).testTag("generate_weekly_plan_button")
                     )
                 }
             }
-            Spacer(Modifier.height(15.dp))
-            WearWiseCard(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    IconButton(onClick = { viewModel.moveWeek(-1) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Previous week", tint = TextSecondary) }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("${weekStart.format(DateTimeFormatter.ofPattern("d MMM"))} – ${weekStart.plusDays(6).format(DateTimeFormatter.ofPattern("d MMM yyyy"))}", color = TextPrimary, fontWeight = FontWeight.Bold)
-                        Text("${days.count { plansByDate.containsKey(it.toString()) }} planned outfits", color = TextSecondary, fontSize = 11.sp)
-                    }
-                    IconButton(onClick = { viewModel.moveWeek(1) }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "Next week", tint = TextSecondary) }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "${days.size - openDays} planned outfits",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+                TextButton(onClick = { showPlanOptions = !showPlanOptions }) {
+                    Text(if (showPlanOptions) "Hide plan options" else "Plan options")
                 }
-                Spacer(Modifier.height(10.dp))
+            }
+            if (showPlanOptions) {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     WearWiseButton(
-                        text = if (weeklyPlanLoading) "Generating..." else "Generate weekly plan",
-                        onClick = { viewModel.generateWeeklyPlan(weekStart, regenerate = false) { count -> Toast.makeText(context, "$count outfits planned", Toast.LENGTH_SHORT).show() } },
-                        enabled = !weeklyPlanLoading,
-                        trailingIcon = Icons.Default.AutoAwesome,
-                        modifier = Modifier.width(190.dp).testTag("generate_weekly_plan_button")
-                    )
-                    WearWiseButton(
                         text = "Save weekly plan",
-                        onClick = { viewModel.saveWeeklyPlan { saved -> Toast.makeText(context, if (saved) "Weekly plan saved" else "No weekly outfits to save", Toast.LENGTH_SHORT).show() } },
+                        onClick = {
+                            viewModel.saveWeeklyPlan { saved ->
+                                Toast.makeText(context, if (saved) "Weekly plan saved" else "No weekly outfits to save", Toast.LENGTH_SHORT).show()
+                            }
+                        },
                         enabled = !weeklyPlanLoading,
                         trailingIcon = Icons.Default.Check,
                         modifier = Modifier.width(180.dp).testTag("save_weekly_plan_button")
@@ -1290,13 +1297,10 @@ fun PlannerScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(9.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .testTag("weekly_outfit_grid"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Spacer(Modifier.height(4.dp))
+            Column(
+                modifier = Modifier.testTag("weekly_outfit_grid"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 days.forEach { date ->
                     val plan = plansByDate[date.toString()]
@@ -1389,6 +1393,56 @@ fun PlannerScreen(
                 history.take(3).forEach { entry ->
                     val date = java.time.Instant.ofEpochMilli(entry.wornAtEpochMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
                     Text("${entry.outfitTitle} · $date", color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+            TextButton(
+                onClick = { showWeatherDetails = !showWeatherDetails },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (showWeatherDetails) "Hide weather details" else "Weather details & recommendations")
+            }
+            if (showWeatherDetails) {
+                WeatherDashboardCard(
+                    weather, location, loading, weatherError, visibleSuggestion, fahrenheit,
+                    onRefresh = { viewModel.refreshWeather(force = true) },
+                    onChooseCity = { cityDialog = true },
+                    onUseLocation = requestLocation,
+                    onToggleUnit = viewModel::toggleTemperatureUnit,
+                    onSaveRecommendation = {
+                        visibleSuggestion?.let { suggestionToSave ->
+                            viewModel.saveWeatherRecommendation(suggestionToSave) { created ->
+                                Toast.makeText(context, if (created) "Weather recommendation saved" else "This recommendation is already saved", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    onViewRecommendation = { showRecommendationDetails = true }
+                )
+            }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(0.dp))
+                    .clickable { onNavigateToTrips() },
+                color = RoyalElectricViolet.copy(alpha = 0.15f),
+                shape = RoundedCornerShape(0.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, RoyalElectricViolet.copy(alpha = 0.4f))
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(Icons.Default.FlightTakeoff, null, tint = CoutureAmber, modifier = Modifier.size(22.dp))
+                        Column {
+                            Text("Travel Packing", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text("Build a trip packing list and itinerary", color = TextSecondary, fontSize = 11.sp)
+                        }
+                    }
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, "Open Trips", tint = CoutureAmber, modifier = Modifier.size(18.dp))
                 }
             }
             if (!error.isNullOrBlank()) Text(error!!, color = Color(0xFFFF928C), modifier = Modifier.clickable { viewModel.clearError() }.padding(vertical = 8.dp))
@@ -1494,7 +1548,7 @@ fun PlannerScreen(
                         items(visibleSuggestion!!.items) { item ->
                             val image = item.imageUri ?: item.imageUrl ?: item.imageRes
                             Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                if (image != null) AsyncImage(image, item.name, Modifier.size(60.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                                if (image != null) AsyncImage(image, item.name, Modifier.size(60.dp).clip(RoundedCornerShape(0.dp)), contentScale = ContentScale.Crop)
                                 Text(item.name, color = TextSecondary, fontSize = 9.sp)
                             }
                         }
@@ -1675,7 +1729,7 @@ private fun WeatherDashboardCard(
                                     context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 }
                                 }
                                 Column(Modifier.width(65.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    if (image != null) AsyncImage(image, item.name, Modifier.size(54.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                                    if (image != null) AsyncImage(image, item.name, Modifier.size(54.dp).clip(RoundedCornerShape(0.dp)), contentScale = ContentScale.Crop)
                                     Text(item.name, color = TextSecondary, fontSize = 8.sp, maxLines = 2)
                                 }
                             }
@@ -1724,7 +1778,7 @@ private fun WeatherRecommendationCard(
                         Column(Modifier.width(78.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             val context = LocalContext.current
                             val image: Any? = item.imageUri ?: item.imageUrl ?: item.imageRes ?: item.catalogAssetName?.let { context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 } }
-                            if (image != null) AsyncImage(image, item.name, Modifier.size(68.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                            if (image != null) AsyncImage(image, item.name, Modifier.size(68.dp).clip(RoundedCornerShape(0.dp)), contentScale = ContentScale.Crop)
                             Text(item.name, color = TextPrimary, fontSize = 9.sp, maxLines = 2)
                             Text(item.category, color = TextMuted, fontSize = 8.sp)
                         }
@@ -1757,113 +1811,112 @@ private fun WeeklyOutfitCard(
     onSelect: () -> Unit
 ) {
     val context = LocalContext.current
-    val headerColor = if (isSelected) RoyalElectricViolet else CardElevated
-    val borderColor = if (isSelected) CoutureAmber else CardBorder
     WearWiseCard(
         modifier = Modifier
-            .width(132.dp)
-            .height(430.dp)
+            .fillMaxWidth()
             .testTag("weekly_day_${date.toString()}"),
         isSelected = isSelected,
         onClick = onSelect
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                    .background(headerColor),
-                contentAlignment = Alignment.Center
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(
+                Modifier.width(44.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = date.dayOfWeek.name.take(3).uppercase(),
-                        color = if (isSelected) Color.White else TextPrimary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.sp
-                    )
-                    Text(
-                        text = forecast?.highC.weatherTemperature(fahrenheit),
-                        color = if (isSelected) Color.White else TextSecondary,
-                        fontSize = 9.sp
-                    )
-                }
+                Text(
+                    date.dayOfWeek.name.take(3),
+                    color = TextSecondary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    date.dayOfMonth.toString(),
+                    color = TextPrimary,
+                    fontSize = 20.sp,
+                    fontFamily = com.example.ui.theme.PlayfairDisplay
+                )
+                Text(
+                    forecast?.highC.weatherTemperature(fahrenheit) ?: "–",
+                    color = TextMuted,
+                    fontSize = 9.sp,
+                    fontFamily = com.example.ui.theme.WearWiseMono
+                )
             }
-
-            Spacer(Modifier.height(8.dp))
-            val items = outfit?.items.orEmpty()
-            val sections = listOf(
-                "TOPS" to items.firstOrNull {
-                    it.category.equals("Tops", true) || it.category.equals("Knitwear", true)
-                },
-                "BOTTOMS" to items.firstOrNull { it.category.equals("Bottoms", true) || it.category.equals("Dresses and One-Piece", true) },
-                "SHOES" to items.firstOrNull { it.category.equals("Shoes", true) },
-                "OUTERWEAR" to items.firstOrNull { it.category.equals("Outerwear", true) },
-                "ACCESSORIES" to items.firstOrNull { it.category.equals("Accessories", true) }
-            ).filter { it.second != null || it.first == "TOPS" || it.first == "BOTTOMS" || it.first == "SHOES" }
-
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                sections.forEach { (label, item) ->
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
+            Column(Modifier.weight(1f)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        plan?.outfitTitle ?: "No outfit scheduled",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        maxLines = 1
+                    )
+                    if (plan?.isWorn == true) {
+                        Text("Worn", color = CoutureEmerald, fontSize = 10.sp)
+                    } else {
+                        Text(
+                            if (plan == null) "Pick Look" else "View in Studio",
+                            color = RoyalElectricViolet,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Text(
+                    when {
+                        forecast == null -> plan?.let { "${it.occasion} · ${it.weatherForecast}" } ?: "Forecast unavailable"
+                        plan == null -> "${WeatherDescriptions.describe(forecast.weatherCode ?: 0)} · ${forecast.highC.weatherTemperature(fahrenheit)}"
+                        else -> "${plan.occasion} · ${WeatherDescriptions.describe(forecast.weatherCode ?: 0)} · ${forecast.highC.weatherTemperature(fahrenheit)}"
+                    },
+                    color = TextSecondary,
+                    fontSize = 10.sp,
+                    maxLines = 1
+                )
+                if (!outfit?.items.isNullOrEmpty()) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 7.dp)
                     ) {
-                        Text(label, color = TextSecondary, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(if (label == "TOPS" || label == "BOTTOMS") 74.dp else 50.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(CardElevated)
-                                .border(1.dp, borderColor.copy(alpha = 0.55f), RoundedCornerShape(10.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (item != null) {
-                                val image: Any? = item.imageUri ?: item.imageUrl ?: item.imageRes ?: item.catalogAssetName?.let {
-                                    context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 }
-                                }
+                        items(outfit!!.items) { item ->
+                            val image: Any? = item.imageUri ?: item.imageUrl ?: item.imageRes ?: item.catalogAssetName?.let {
+                                context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 }
+                            }
+                            Column(
+                                Modifier.width(48.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
                                 if (image != null) {
                                     AsyncImage(
-                                        model = image,
-                                        contentDescription = item.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
+                                        image,
+                                        item.name,
+                                        Modifier.size(42.dp).clip(RoundedCornerShape(0.dp)).background(CardSelected),
+                                        contentScale = ContentScale.Crop
                                     )
                                 } else {
-                                    Text(item.name, color = TextSecondary, fontSize = 8.sp, maxLines = 2, modifier = Modifier.padding(4.dp))
+                                    Box(
+                                        Modifier.size(42.dp).background(CardSelected),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(item.category.take(1), color = TextSecondary, fontSize = 12.sp)
+                                    }
                                 }
-                            } else {
-                                Text(if (plan == null) "Not planned" else "No item", color = TextMuted, fontSize = 8.sp)
+                                Text(
+                                    item.category,
+                                    color = TextMuted,
+                                    fontSize = 8.sp,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
-                }
-            }
-
-            Spacer(Modifier.height(6.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (plan?.isWorn == true) CoutureEmerald.copy(alpha = 0.16f) else CardElevated),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = date.dayOfMonth.toString(),
-                        color = if (isSelected) CoutureAmber else TextPrimary,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = if (plan?.isWorn == true) "${date.dayOfWeek.name.take(3)} · WORN" else date.dayOfWeek.name.take(3),
-                        color = TextSecondary,
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Bold
-                    )
                 }
             }
         }
@@ -1894,7 +1947,7 @@ private fun PlannedOutfitCard(
                     items(outfit!!.items) { item ->
                         val context = LocalContext.current
                         val image: Any? = item.imageUri ?: item.imageUrl ?: item.imageRes ?: item.catalogAssetName?.let { context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 } }
-                        if (image != null) AsyncImage(image, item.name, Modifier.size(55.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+                        if (image != null) AsyncImage(image, item.name, Modifier.size(55.dp).clip(RoundedCornerShape(0.dp)), contentScale = ContentScale.Crop)
                     }
                 }
             } else Text(plan.outfitSubtitle.ifBlank { "Outfit details unavailable" }, color = TextSecondary, fontSize = 11.sp)
@@ -1952,7 +2005,7 @@ private fun PlanOutfitDialog(
                             val image: Any? = item.imageUri ?: item.imageUrl ?: item.imageRes ?: item.catalogAssetName?.let {
                                 context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 }
                             }
-                            if (image != null) AsyncImage(image, item.name, Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                            if (image != null) AsyncImage(image, item.name, Modifier.size(44.dp).clip(RoundedCornerShape(0.dp)), contentScale = ContentScale.Crop)
                             Column(Modifier.weight(1f).padding(start = 8.dp)) {
                                 Text(item.name, color = TextPrimary, fontWeight = FontWeight.Bold)
                                 Text("${item.category} · ${item.color}", color = TextSecondary, fontSize = 10.sp)

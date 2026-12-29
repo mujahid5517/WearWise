@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.presentation.common.WearWiseDrawables
+import com.example.ui.theme.PlayfairDisplay
 
 @Composable
 fun FirebaseAccountScreen(
@@ -102,22 +103,11 @@ fun FirebaseAccountScreen(
             .background(background)
             .testTag(if (signIn) "signin_screen" else "create_account_screen")
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(300.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(scheme.primary.copy(alpha = 0.18f), background.copy(alpha = 0f))
-                    )
-                )
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 18.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -131,38 +121,24 @@ fun FirebaseAccountScreen(
                 Text(
                     "WEARWISE",
                     color = textColor,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 2.2.sp
+                    fontFamily = PlayfairDisplay,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.5.sp
                 )
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.size(48.dp))
             }
 
-            Spacer(Modifier.height(20.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(74.dp)
-                    .clip(CircleShape)
-                    .background(scheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = painterResource(WearWiseDrawables.WearWiseIcon),
-                    contentDescription = "WearWise logo",
-                    modifier = Modifier.size(58.dp)
-                )
-            }
-
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(24.dp))
 
             Text(
-                text = if (signIn) "Welcome back" else "Create Your WearWise Account",
+                text = if (signIn) "Welcome back" else "Create your account",
                 color = textColor,
                 fontSize = if (signIn) 28.sp else 25.sp,
                 lineHeight = 32.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontFamily = PlayfairDisplay,
+                fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(8.dp))
@@ -183,8 +159,8 @@ fun FirebaseAccountScreen(
                 modifier = Modifier
                     .widthIn(max = 480.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(surface)
+                    .clip(RoundedCornerShape(0.dp))
+                    .background(scheme.surfaceVariant)
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -246,7 +222,7 @@ fun FirebaseAccountScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .clickable(enabled = !uiState.isLoading) { termsAccepted = !termsAccepted }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -299,14 +275,14 @@ fun FirebaseAccountScreen(
                         }
                     },
                     enabled = !uiState.isLoading,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(0.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = scheme.primary,
                         contentColor = scheme.onPrimary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .height(48.dp)
                         .testTag("auth_submit")
                 ) {
                     if (uiState.isLoading) {
@@ -336,7 +312,7 @@ fun FirebaseAccountScreen(
                 }
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(20.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -375,7 +351,7 @@ private fun AuthTextField(
         leadingIcon = { Icon(leadingIcon, contentDescription = null) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Next),
-        shape = RoundedCornerShape(15.dp),
+        shape = RoundedCornerShape(0.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = MaterialTheme.colorScheme.primary,
             unfocusedBorderColor = MaterialTheme.colorScheme.outline,
@@ -412,7 +388,7 @@ private fun AuthPasswordField(
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),
-        shape = RoundedCornerShape(15.dp),
+        shape = RoundedCornerShape(0.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = MaterialTheme.colorScheme.primary,
             unfocusedBorderColor = MaterialTheme.colorScheme.outline,

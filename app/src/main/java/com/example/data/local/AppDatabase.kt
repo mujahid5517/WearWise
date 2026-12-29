@@ -38,8 +38,9 @@ import com.example.data.local.entity.OutfitFeedbackEntity
  *  2 → 3: Try-on saved looks and garment summary columns.
  * 18 → 19: Planner activity time for time-specific weather forecasts.
  * 19 → 20: Shopping quantity, purchase tracking, soft deletes, and budgets.
- * 22 → 23: Normalize the planner activity-time default while preserving schedule rows.
- * 22 → 23: Repair weekly schedule activity-time default schema.
+ * 21 → 22: Repair wardrobe collections and profile color columns.
+ * 22 → 23: Normalize wardrobe and planner schema defaults without data loss.
+ * 23 → 24: Repair trip column defaults while preserving all trip records.
  */
 @Database(
     entities = [
@@ -56,7 +57,7 @@ import com.example.data.local.entity.OutfitFeedbackEntity
         TripEntity::class,
         OutfitFeedbackEntity::class
     ],
-    version = 23,
+    version = 24,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -446,82 +447,6 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        /**
-         * Rebuilds weekly_schedules so version-22 databases created before the declared
-         * activityTimeMinutes default was added match Room's current schema. Every row and
-         * activity time is copied unchanged.
-         */
-        private val MIGRATION_22_23 = object : Migration(22, 23) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE weekly_schedules RENAME TO weekly_schedules_v22")
-                db.execSQL(
-                    """
-                    CREATE TABLE weekly_schedules_new (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                        dayOfWeek TEXT NOT NULL,
-                        dateDay INTEGER NOT NULL,
-                        title TEXT NOT NULL,
-                        weatherForecast TEXT NOT NULL,
-                        formalityBadge TEXT NOT NULL,
-                        outfitTitle TEXT NOT NULL,
-                        outfitSubtitle TEXT NOT NULL,
-                        outfitImageRes INTEGER,
-                        isToday INTEGER NOT NULL,
-                        isWorn INTEGER NOT NULL,
-                        isUnscheduled INTEGER NOT NULL,
-                        dateIso TEXT NOT NULL,
-                        outfitId INTEGER,
-                        occasion TEXT NOT NULL,
-                        reminderEnabled INTEGER NOT NULL,
-                        reminderTimeMinutes INTEGER NOT NULL,
-                        activityTimeMinutes INTEGER NOT NULL DEFAULT 540,
-                        notes TEXT NOT NULL,
-                        wornAtEpochMillis INTEGER,
-                        ownerUid TEXT NOT NULL
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    INSERT INTO weekly_schedules_new (
-                        id, dayOfWeek, dateDay, title, weatherForecast, formalityBadge,
-                        outfitTitle, outfitSubtitle, outfitImageRes, isToday, isWorn,
-                        isUnscheduled, dateIso, outfitId, occasion, reminderEnabled,
-                        reminderTimeMinutes, activityTimeMinutes, notes, wornAtEpochMillis, ownerUid
-                    )
-                    SELECT
-                        id, dayOfWeek, dateDay, title, weatherForecast, formalityBadge,
-                        outfitTitle, outfitSubtitle, outfitImageRes, isToday, isWorn,
-                        isUnscheduled, dateIso, outfitId, occasion, reminderEnabled,
-                        reminderTimeMinutes, activityTimeMinutes, notes, wornAtEpochMillis, ownerUid
-                    FROM weekly_schedules_v22
-                    """.trimIndent()
-                )
-                db.execSQL("DROP TABLE weekly_schedules_v22")
-                db.execSQL("ALTER TABLE weekly_schedules_new RENAME TO weekly_schedules")
-
-                db.execSQL("ALTER TABLE shopping_items RENAME TO shopping_items_v22")
-                db.execSQL(
-                    """
-                    CREATE TABLE shopping_items_new (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                        remoteId TEXT,
-                        ownerUid TEXT NOT NULL,
-                        name TEXT NOT NULL,
-                        category TEXT NOT NULL,
-                        estimatedPrice REAL NOT NULL,
-                        currency TEXT NOT NULL,
-                        shoppingUrl TEXT NOT NULL,
-                        reason TEXT NOT NULL,
-                        priority TEXT NOT NULL,
-                        status TEXT NOT NULL,
-                        favorite INTEGER NOT NULL,
-                        quantity INTEGER NOT NULL DEFAULT 1,
-                        actualPrice REAL,
-                        purchasedAt INTEGER,
-                        isDeleted INTEGER NOT NULL DEFAULT 0,
-                        createdAt INTEGER NOT NULL,
-                        updatedAt INTEGER NOT NULL
         private fun getColumnDefaultValue(db: SupportSQLiteDatabase, table: String, column: String): String? =
             db.query("PRAGMA table_info(`$table`)").use { cursor ->
                 val nameIndex = cursor.getColumnIndex("name")
@@ -538,123 +463,123 @@ abstract class AppDatabase : RoomDatabase() {
 
         private fun repairClothingItemsCollection(db: SupportSQLiteDatabase) {
             val dflt = getColumnDefaultValue(db, "clothing_items", "collection")
-            if (dflt != "'Men'") {
-                val hasCollectionColumn = dflt != null
-                val selectCollection = if (hasCollectionColumn) "COALESCE(collection, 'Men')" else "'Men'"
-                db.execSQL(
-                    """
-                    CREATE TABLE clothing_items_new (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                        userId INTEGER NOT NULL,
-                        name TEXT NOT NULL,
-                        category TEXT NOT NULL,
-                        color TEXT NOT NULL,
-                        style TEXT NOT NULL,
-                        season TEXT NOT NULL,
-                        formality TEXT NOT NULL,
-                        formalityScore INTEGER NOT NULL,
-                        fabric TEXT NOT NULL,
-                        isFavorite INTEGER NOT NULL,
-                        imageRes INTEGER,
-                        imageUri TEXT,
-                        wearCount INTEGER NOT NULL,
-                        lastWornDate TEXT,
-                        createdAt INTEGER NOT NULL,
-                        subcategory TEXT NOT NULL,
-                        brand TEXT NOT NULL,
-                        size TEXT NOT NULL,
-                        occasion TEXT NOT NULL,
-                        description TEXT NOT NULL,
-                        remoteId TEXT,
-                        imageStoragePath TEXT,
-                        updatedAt INTEGER NOT NULL,
-                        imageUrl TEXT,
-                        pattern TEXT NOT NULL,
-                        ownerUid TEXT NOT NULL,
-                        catalogAssetName TEXT,
-                        collection TEXT NOT NULL DEFAULT 'Men'
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    INSERT INTO shopping_items_new (
-                        id, remoteId, ownerUid, name, category, estimatedPrice, currency,
-                        shoppingUrl, reason, priority, status, favorite, quantity, actualPrice,
-                        purchasedAt, isDeleted, createdAt, updatedAt
-                    )
-                    SELECT
-                        id, remoteId, ownerUid, name, category, estimatedPrice, currency,
-                        shoppingUrl, reason, priority, status, favorite, quantity, actualPrice,
-                        purchasedAt, isDeleted, createdAt, updatedAt
-                    FROM shopping_items_v22
-                    """.trimIndent()
-                )
-                db.execSQL("DROP TABLE shopping_items_v22")
-                db.execSQL("ALTER TABLE shopping_items_new RENAME TO shopping_items")
-
-                db.execSQL("ALTER TABLE trips RENAME TO trips_v22")
-                db.execSQL(
-                    """
-                    CREATE TABLE trips_new (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                        destination TEXT NOT NULL,
-                        departureDate TEXT NOT NULL,
-                        returnDate TEXT NOT NULL,
-                        weatherPreference TEXT NOT NULL,
-                        occasion TEXT NOT NULL,
-                        packingListJson TEXT NOT NULL,
-                        itineraryJson TEXT NOT NULL,
-                        ownerUid TEXT NOT NULL DEFAULT '',
-                        createdAt INTEGER NOT NULL,
-                        destinationLat REAL DEFAULT NULL,
-                        destinationLng REAL DEFAULT NULL,
-                        repackingAlert TEXT NOT NULL DEFAULT '',
-                        originLat REAL DEFAULT NULL,
-                        originLng REAL DEFAULT NULL,
-                        travelDistanceKm REAL DEFAULT NULL,
-                        travelDurationHours REAL DEFAULT NULL,
-                        transportMode TEXT NOT NULL DEFAULT 'Car'
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    INSERT INTO trips_new (
-                        id, destination, departureDate, returnDate, weatherPreference, occasion,
-                        packingListJson, itineraryJson, ownerUid, createdAt, destinationLat,
-                        destinationLng, repackingAlert, originLat, originLng, travelDistanceKm,
-                        travelDurationHours, transportMode
-                    )
-                    SELECT
-                        id, destination, departureDate, returnDate, weatherPreference, occasion,
-                        packingListJson, itineraryJson, ownerUid, createdAt, destinationLat,
-                        destinationLng, repackingAlert, originLat, originLng, travelDistanceKm,
-                        travelDurationHours, transportMode
-                    FROM trips_v22
-                    """.trimIndent()
-                )
-                db.execSQL("DROP TABLE trips_v22")
-                db.execSQL("ALTER TABLE trips_new RENAME TO trips")
-                    INSERT INTO clothing_items_new (
-                        id, userId, name, category, color, style, season, formality,
-                        formalityScore, fabric, isFavorite, imageRes, imageUri, wearCount,
-                        lastWornDate, createdAt, subcategory, brand, size, occasion,
-                        description, remoteId, imageStoragePath, updatedAt, imageUrl,
-                        pattern, ownerUid, catalogAssetName, collection
-                    )
-                    SELECT
-                        id, userId, name, category, color, style, season, formality,
-                        formalityScore, fabric, isFavorite, imageRes, imageUri, wearCount,
-                        lastWornDate, createdAt, subcategory, brand, size, occasion,
-                        description, remoteId, imageStoragePath, updatedAt, imageUrl,
-                        pattern, ownerUid, catalogAssetName, $selectCollection
-                    FROM clothing_items
-                    """.trimIndent()
-                )
-                db.execSQL("DROP TABLE clothing_items")
-                db.execSQL("ALTER TABLE clothing_items_new RENAME TO clothing_items")
+            val hasCollectionColumn = db.query("PRAGMA table_info(`clothing_items`)").use { cursor ->
+                val nameIndex = cursor.getColumnIndex("name")
+                nameIndex >= 0 && buildList {
+                    while (cursor.moveToNext()) add(cursor.getString(nameIndex))
+                }.contains("collection")
             }
+            if (hasCollectionColumn && dflt == "'Men'") return
+
+            db.execSQL(
+                """
+                CREATE TABLE clothing_items_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    userId INTEGER NOT NULL,
+                    name TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    color TEXT NOT NULL,
+                    style TEXT NOT NULL,
+                    season TEXT NOT NULL,
+                    formality TEXT NOT NULL,
+                    formalityScore INTEGER NOT NULL,
+                    fabric TEXT NOT NULL,
+                    isFavorite INTEGER NOT NULL,
+                    imageRes INTEGER,
+                    imageUri TEXT,
+                    wearCount INTEGER NOT NULL,
+                    lastWornDate TEXT,
+                    createdAt INTEGER NOT NULL,
+                    subcategory TEXT NOT NULL,
+                    brand TEXT NOT NULL,
+                    size TEXT NOT NULL,
+                    occasion TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    remoteId TEXT,
+                    imageStoragePath TEXT,
+                    updatedAt INTEGER NOT NULL,
+                    imageUrl TEXT,
+                    pattern TEXT NOT NULL,
+                    ownerUid TEXT NOT NULL,
+                    catalogAssetName TEXT,
+                    collection TEXT NOT NULL DEFAULT 'Men'
+                )
+                """.trimIndent()
+            )
+            val oldColumns = """
+                id, userId, name, category, color, style, season, formality, formalityScore,
+                fabric, isFavorite, imageRes, imageUri, wearCount, lastWornDate, createdAt,
+                subcategory, brand, size, occasion, description, remoteId, imageStoragePath,
+                updatedAt, imageUrl, pattern, ownerUid, catalogAssetName
+            """.trimIndent()
+            val newColumns = """
+                id, userId, name, category, color, style, season, formality, formalityScore,
+                fabric, isFavorite, imageRes, imageUri, wearCount, lastWornDate, createdAt,
+                subcategory, brand, size, occasion, description, remoteId, imageStoragePath,
+                updatedAt, imageUrl, pattern, ownerUid, catalogAssetName, collection
+            """.trimIndent()
+            val collectionValue = if (hasCollectionColumn) "COALESCE(collection, 'Men')" else "'Men'"
+            db.execSQL(
+                """
+                INSERT INTO clothing_items_new ($newColumns)
+                SELECT $oldColumns, $collectionValue
+                FROM clothing_items
+                """.trimIndent()
+            )
+            db.execSQL("DROP TABLE clothing_items")
+            db.execSQL("ALTER TABLE clothing_items_new RENAME TO clothing_items")
+        }
+
+        private fun repairTripDefaults(db: SupportSQLiteDatabase) {
+            if (
+                getColumnDefaultValue(db, "trips", "ownerUid") == "''" &&
+                getColumnDefaultValue(db, "trips", "repackingAlert") == "''" &&
+                getColumnDefaultValue(db, "trips", "transportMode") == "'Car'"
+            ) return
+
+            db.execSQL("ALTER TABLE trips RENAME TO trips_legacy")
+            db.execSQL(
+                """
+                CREATE TABLE trips_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    destination TEXT NOT NULL,
+                    departureDate TEXT NOT NULL,
+                    returnDate TEXT NOT NULL,
+                    weatherPreference TEXT NOT NULL,
+                    occasion TEXT NOT NULL,
+                    packingListJson TEXT NOT NULL,
+                    itineraryJson TEXT NOT NULL,
+                    ownerUid TEXT NOT NULL DEFAULT '',
+                    createdAt INTEGER NOT NULL,
+                    destinationLat REAL DEFAULT NULL,
+                    destinationLng REAL DEFAULT NULL,
+                    repackingAlert TEXT NOT NULL DEFAULT '',
+                    originLat REAL DEFAULT NULL,
+                    originLng REAL DEFAULT NULL,
+                    travelDistanceKm REAL DEFAULT NULL,
+                    travelDurationHours REAL DEFAULT NULL,
+                    transportMode TEXT NOT NULL DEFAULT 'Car'
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO trips_new (
+                    id, destination, departureDate, returnDate, weatherPreference, occasion,
+                    packingListJson, itineraryJson, ownerUid, createdAt, destinationLat,
+                    destinationLng, repackingAlert, originLat, originLng, travelDistanceKm,
+                    travelDurationHours, transportMode
+                )
+                SELECT
+                    id, destination, departureDate, returnDate, weatherPreference, occasion,
+                    packingListJson, itineraryJson, ownerUid, createdAt, destinationLat,
+                    destinationLng, repackingAlert, originLat, originLng, travelDistanceKm,
+                    travelDurationHours, transportMode
+                FROM trips_legacy
+                """.trimIndent()
+            )
+            db.execSQL("DROP TABLE trips_legacy")
+            db.execSQL("ALTER TABLE trips_new RENAME TO trips")
         }
 
         /**
@@ -712,22 +637,6 @@ abstract class AppDatabase : RoomDatabase() {
             db.execSQL("ALTER TABLE weekly_schedules_new RENAME TO weekly_schedules")
         }
 
-        /**
-         * Repairs version-21 databases created by either branch. Each operation checks the live
-         * schema first, so databases that already contain a field are left unchanged.
-         */
-        private val MIGRATION_21_22 = object : Migration(21, 22) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                repairClothingItemsCollection(db)
-                if (!hasProfileColumn(db, "recommendedColorHexes")) {
-                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN recommendedColorHexes TEXT NOT NULL DEFAULT ''")
-                }
-                if (!hasProfileColumn(db, "colorsToAvoidHexes")) {
-                    db.execSQL("ALTER TABLE user_profiles ADD COLUMN colorsToAvoidHexes TEXT NOT NULL DEFAULT ''")
-                }
-            }
-        }
-
         private val MIGRATION_22_23 = object : Migration(22, 23) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 repairClothingItemsCollection(db)
@@ -738,6 +647,12 @@ abstract class AppDatabase : RoomDatabase() {
                 if (!hasProfileColumn(db, "colorsToAvoidHexes")) {
                     db.execSQL("ALTER TABLE user_profiles ADD COLUMN colorsToAvoidHexes TEXT NOT NULL DEFAULT ''")
                 }
+            }
+        }
+
+        private val MIGRATION_23_24 = object : Migration(23, 24) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                repairTripDefaults(db)
             }
         }
 
@@ -763,7 +678,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_19_20,
             MIGRATION_20_21,
             MIGRATION_21_22,
-            MIGRATION_22_23
+            MIGRATION_22_23,
+            MIGRATION_23_24
         )
 
         fun getInstance(context: Context): AppDatabase {
@@ -774,8 +690,6 @@ abstract class AppDatabase : RoomDatabase() {
                     "wearwise_db"
                 )
                     .addMigrations(*ALL_MIGRATIONS)
-                    .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
-                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instance
                 instance

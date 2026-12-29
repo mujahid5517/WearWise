@@ -6,6 +6,7 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.AssistantButtonPreferences
 import com.example.data.local.LanguageManager
 import com.example.data.local.ThemePreferences
+import com.example.data.local.IkawnConfigurationStore
 import com.example.data.auth.FirebaseAuthenticationRepository
 import com.example.data.repository.DatabaseSeeder
 import com.example.data.repository.UserRepositoryImpl
@@ -13,7 +14,9 @@ import com.example.data.repository.OutfitRepositoryImpl
 import com.example.data.repository.OutfitFeedbackRepositoryImpl
 import com.example.data.media.TryOnFileStore
 import com.example.data.remote.tryon.GeminiVirtualTryOnProvider
+import com.example.data.remote.tryon.IkawnVirtualTryOnProvider
 import com.example.data.remote.community.SupabaseCommunityPhotoStore
+import com.example.data.remote.IkawnCredentialClient
 import com.example.data.remote.tryon.TryOnCloudStore
 import com.example.data.remote.WardrobeCloudStore
 import com.example.data.remote.ShoppingCloudStore
@@ -67,6 +70,8 @@ class AppContainer(context: Context) {
     val languageManager = LanguageManager(context)
     val themePreferences = ThemePreferences(context)
     val assistantButtonPreferences = AssistantButtonPreferences(context)
+    val ikawnConfigurationStore = IkawnConfigurationStore(context)
+    val ikawnCredentialClient = IkawnCredentialClient(auth, ikawnConfigurationStore)
 
     // Connectivity + Sync infrastructure
     val connectivityMonitor = ConnectivityMonitor(context)
@@ -103,7 +108,7 @@ class AppContainer(context: Context) {
         apiKeyManager = apiKeyManager
     )
     val tryOnFileStore = TryOnFileStore(context)
-    val tryOnImageProvider = GeminiVirtualTryOnProvider()
+    val tryOnImageProvider = IkawnVirtualTryOnProvider(ikawnCredentialClient)
     val tryOnCloudStore = TryOnCloudStore(auth, firestore)
     val tryOnRepository: TryOnRepository = TryOnRepositoryImpl(
         context,

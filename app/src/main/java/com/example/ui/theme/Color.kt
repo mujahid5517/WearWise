@@ -5,42 +5,61 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
-/** Existing UI tokens switch centrally so legacy screens and dialogs follow the selected theme. */
+/** Exact palette from Stitch's WearWise Editorial Atelier specification. */
 internal object WearWisePalette {
     var isLight by mutableStateOf(false)
         private set
-
-    fun update(darkTheme: Boolean) {
-        isLight = !darkTheme
-    }
+    fun update(darkTheme: Boolean) { isLight = !darkTheme }
 }
 
-// WearWise Haute Couture dark palette and its premium light counterpart.
-val ObsidianBlack = Color(0xFF090B10)
-val DarkNavyBg: Color get() = if (WearWisePalette.isLight) Color(0xFFF7F8FC) else Color(0xFF0C0F17)
-val CardElevated: Color get() = if (WearWisePalette.isLight) Color.White else Color(0xFF131724)
-val CardBorder: Color get() = if (WearWisePalette.isLight) Color(0xFFE5E7EF) else Color(0xFF22283A)
-val CardSelected: Color get() = if (WearWisePalette.isLight) Color(0xFFECEBFF) else Color(0xFF1F253C)
-val RoyalElectricViolet = Color(0xFF5E5BF7)
-val RoyalElectricVioletBright = Color(0xFF706EFA)
-val RoyalVioletDark = Color(0xFF4338CA)
-val VioletGlow = Color(0x336366F1)
+object WearWiseTokens {
+    const val GutterXs = 4
+    const val GutterSm = 8
+    const val GutterMd = 12
+    const val GutterLg = 16
+    const val GutterXl = 20
+    const val Section = 24
+    const val MinimumTouchTarget = 48
+}
 
-val CoutureAmber: Color get() = if (WearWisePalette.isLight) Color(0xFF9A5700) else Color(0xFFF59E0B)
-val CoutureAmberLight: Color get() = if (WearWisePalette.isLight) Color(0xFFB45309) else Color(0xFFFBBF24)
-val CoutureEmerald: Color get() = if (WearWisePalette.isLight) Color(0xFF047857) else Color(0xFF10B981)
-val CoutureRose: Color get() = if (WearWisePalette.isLight) Color(0xFFCF304B) else Color(0xFFF43F5E)
+private val lightBackground = Color(0xFFF8F7F4)
+private val lightCard = Color(0xFFFFFFFF)
+private val lightLow = Color(0xFFF1EFEA)
+private val lightOutline = Color(0xFFE2DFD7)
+private val lightInk = Color(0xFF141518)
+private val lightTaupe = Color(0xFF5C5349)
+private val darkBackground = Color(0xFF141017)
+private val darkCard = Color(0xFF3A2F42)
+private val darkLow = Color(0xFF201926)
+private val darkContainer = Color(0xFF4A3C54)
+private val darkText = Color(0xFFF4EFF6)
+private val darkLavender = Color(0xFFD6C9DE)
+private val darkTaupe = Color(0xFF7A5F87)
 
-val TextPrimary: Color get() = if (WearWisePalette.isLight) Color(0xFF171923) else Color(0xFFF8FAFC)
-val TextSecondary: Color get() = if (WearWisePalette.isLight) Color(0xFF687085) else Color(0xFF94A3B8)
-val TextMuted: Color get() = if (WearWisePalette.isLight) Color(0xFF7B8498) else Color(0xFF64748B)
+val ObsidianBlack = lightInk
+val DarkNavyBg: Color get() = if (WearWisePalette.isLight) lightBackground else darkBackground
+val CardElevated: Color get() = if (WearWisePalette.isLight) lightCard else darkCard
+val CardBorder: Color get() = if (WearWisePalette.isLight) lightOutline else darkContainer
+val CardSelected: Color get() = if (WearWisePalette.isLight) lightLow else darkContainer
 
-val ChipActiveBg: Color get() = if (WearWisePalette.isLight) Color(0xFFEAE9FF) else Color(0xFF2E2A72)
-val ChipActiveBorder = Color(0xFF6366F1)
-val ChipInactiveBg: Color get() = if (WearWisePalette.isLight) Color(0xFFF2F3F8) else Color(0xFF151926)
-val ChipInactiveBorder: Color get() = if (WearWisePalette.isLight) Color(0xFFE5E7EF) else Color(0xFF252B3E)
-val WarningContainer: Color get() = if (WearWisePalette.isLight) Color(0xFFFFF3D6) else Color(0xFF1A1200)
-val InfoContainer: Color get() = if (WearWisePalette.isLight) Color(0xFFEFEEFF) else Color(0xFF0D0D2B)
-val SuccessContainer: Color get() = if (WearWisePalette.isLight) Color(0xFFE8F7F0) else Color(0xFF071A12)
-val DangerContainer: Color get() = if (WearWisePalette.isLight) Color(0xFFFFEEF0) else Color(0xFF261217)
-val DangerBorder: Color get() = if (WearWisePalette.isLight) Color(0xFFF2C6CE) else Color(0xFF5C1B28)
+/** Stitch primary-container, retained under this name to avoid rewriting feature logic. */
+val RoyalElectricViolet: Color get() = if (WearWisePalette.isLight) lightTaupe else darkTaupe
+val RoyalElectricVioletBright: Color get() = if (WearWisePalette.isLight) lightTaupe else Color(0xFF8D6EA0)
+val RoyalVioletDark: Color get() = if (WearWisePalette.isLight) lightInk else darkLow
+val VioletGlow: Color get() = RoyalElectricViolet.copy(alpha = 0.18f)
+val CoutureAmber: Color get() = if (WearWisePalette.isLight) Color(0xFFB45309) else darkLavender
+val CoutureAmberLight: Color get() = if (WearWisePalette.isLight) Color(0xFFFEF3C7) else darkLavender
+val CoutureEmerald: Color get() = if (WearWisePalette.isLight) Color(0xFF047857) else Color(0xFF34D399)
+val CoutureRose: Color get() = if (WearWisePalette.isLight) Color(0xFFBE123C) else Color(0xFFFB7185)
+val TextPrimary: Color get() = if (WearWisePalette.isLight) lightInk else darkText
+val TextSecondary: Color get() = if (WearWisePalette.isLight) Color(0xFF575550) else darkLavender
+val TextMuted: Color get() = if (WearWisePalette.isLight) Color(0xFF78756E) else Color(0xFFBDAFC5)
+val ChipActiveBg: Color get() = if (WearWisePalette.isLight) lightInk else darkLavender
+val ChipActiveBorder: Color get() = ChipActiveBg
+val ChipInactiveBg: Color get() = if (WearWisePalette.isLight) lightLow else darkLow
+val ChipInactiveBorder: Color get() = if (WearWisePalette.isLight) lightOutline else darkContainer
+val WarningContainer: Color get() = if (WearWisePalette.isLight) Color(0xFFFEF3C7) else darkContainer
+val InfoContainer: Color get() = if (WearWisePalette.isLight) lightLow else darkLow
+val SuccessContainer: Color get() = if (WearWisePalette.isLight) Color(0xFFD1FAE5) else Color(0xFF064E3B)
+val DangerContainer: Color get() = if (WearWisePalette.isLight) Color(0xFFFFE4E6) else Color(0xFF4C0519)
+val DangerBorder: Color get() = if (WearWisePalette.isLight) Color(0xFFFFB6C4) else Color(0xFFFB7185)

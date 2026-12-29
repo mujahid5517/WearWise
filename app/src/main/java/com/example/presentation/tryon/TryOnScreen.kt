@@ -99,7 +99,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
-fun TryOnScreen(
+private fun LegacyTryOnScreen(
     viewModel: TryOnViewModel,
     isOnline: Boolean = true,
     onNavigateToProfile: () -> Unit
@@ -215,7 +215,7 @@ fun TryOnScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(Color(0x33F43F5E))
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -467,9 +467,9 @@ private fun ModeChoiceButton(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(if (selected) RoyalElectricViolet.copy(alpha = 0.18f) else CardElevated)
-            .border(1.dp, if (selected) RoyalElectricViolet else CardBorder, RoundedCornerShape(14.dp))
+            .border(1.dp, if (selected) RoyalElectricViolet else CardBorder, RoundedCornerShape(0.dp))
             .clickable(onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -489,7 +489,7 @@ private fun StudioTabs(activeTab: String, onTab: (String) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(CardElevated)
             .padding(4.dp)
     ) {
@@ -498,7 +498,7 @@ private fun StudioTabs(activeTab: String, onTab: (String) -> Unit) {
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .background(if (selected) RoyalElectricViolet else Color.Transparent)
                     .clickable { onTab(tab) }
                     .padding(vertical = 8.dp),
@@ -541,7 +541,7 @@ private fun PhotoStepCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(220.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .background(CardElevated)
                     .clickable(enabled = personSource == TryOnViewModel.PersonSource.PERSONAL_PHOTO && userPhotoUri != null) {
                         userPhotoUri?.let(onPreview)
@@ -621,7 +621,7 @@ private fun ChoiceRow(options: List<String>, selected: String, onSelect: (String
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .background(if (option == selected) RoyalElectricViolet else CardElevated)
                     .clickable { onSelect(option) }
                     .padding(vertical = 8.dp),
@@ -679,7 +679,7 @@ private fun ClothingStepCard(
                     val selected = category == cat
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(if (selected) RoyalElectricViolet else CardElevated)
                             .clickable { onCategory(cat) }
                             .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -702,9 +702,9 @@ private fun ClothingStepCard(
                     garments.forEach { garment ->
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(0.dp))
                                 .background(CardElevated)
-                                .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                                .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                                 .padding(8.dp)
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -716,7 +716,7 @@ private fun ClothingStepCard(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .size(54.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(0.dp))
                                 )
                                 Text(
                                     garment.name,
@@ -750,7 +750,7 @@ private fun ClothingStepCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(0.dp))
                                 .background(CardElevated)
                                 .clickable { onOutfit(outfit) }
                                 .padding(10.dp)
@@ -771,7 +771,7 @@ private fun ClothingStepCard(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(0.dp))
                                             .background(CardElevated)
                                             .clickable {
                                                 val selectedGarment = garments.firstOrNull { it.clothingItemId == item.id }
@@ -789,7 +789,7 @@ private fun ClothingStepCard(
                                                 modifier = Modifier
                                                     .height(64.dp)
                                                     .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clip(RoundedCornerShape(0.dp))
                                             )
                                             Text(
                                                 if (garments.any { it.clothingItemId == item.id }) "✓ ${item.name}" else item.name,
@@ -828,7 +828,7 @@ private fun StudioControlsCard(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(if (selected) RoyalElectricViolet else CardElevated)
                             .clickable { onFit(fit) }
                             .padding(vertical = 8.dp),
@@ -866,7 +866,7 @@ private fun StudioControlsCard(
 private fun ControlTile(label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(CardElevated)
             .clickable(onClick = onClick)
             .padding(10.dp)
@@ -904,7 +904,7 @@ private fun ResultCard(
                     val selected = comparisonMode == mode
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(if (selected) RoyalElectricViolet else CardElevated)
                             .clickable { onMode(mode) }
                             .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -933,7 +933,7 @@ private fun ResultCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(420.dp)
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .clickable { onFullscreen(afterPath, "AFTER — AI Virtual Try-On") }
                     )
                     ComparisonBadge(
@@ -986,9 +986,9 @@ private fun HistoryGrid(
             items(items, key = { it.id }) { item ->
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(CardElevated)
-                        .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+                        .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                         .clickable { onSelect(item) }
                         .padding(8.dp)
                 ) {
@@ -997,7 +997,7 @@ private fun HistoryGrid(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(150.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(0.dp))
                                 .background(CardElevated)
                         ) {
                             if (!item.generatedImagePath.isNullOrBlank()) {
@@ -1044,9 +1044,9 @@ private fun ActionChip(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(CardElevated)
-            .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+            .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center
@@ -1064,7 +1064,7 @@ private fun ErrorBanner(message: String, onRetry: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(Color(0x33F43F5E))
             .padding(12.dp)
     ) {
@@ -1124,7 +1124,7 @@ fun SideBySideComparison(beforeModel: Any?, afterModel: Any?, modifier: Modifier
 
 @Composable
 fun ComparisonBadge(text: String, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.clip(RoundedCornerShape(8.dp)).background(RoyalElectricViolet).padding(horizontal = 8.dp, vertical = 4.dp)) {
+    Box(modifier = modifier.clip(RoundedCornerShape(0.dp)).background(RoyalElectricViolet).padding(horizontal = 8.dp, vertical = 4.dp)) {
         Text(text, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }

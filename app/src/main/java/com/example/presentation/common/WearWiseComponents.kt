@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
@@ -66,6 +67,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.util.Log
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import android.net.Uri
 import coil.compose.AsyncImage
 import com.example.domain.model.ClothingItem
 import com.example.domain.model.Outfit
@@ -85,6 +90,7 @@ import com.example.ui.theme.RoyalElectricViolet
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.WearWisePalette
 
 val LocalWearWiseProfile = compositionLocalOf<UserProfile?> { null }
 
@@ -95,49 +101,63 @@ fun WearWiseTopBar(
     showNotification: Boolean = true,
     userAvatarRes: Int? = WearWiseDrawables.UserAvatar,
     onAvatarClick: () -> Unit = {},
-    onNotificationClick: () -> Unit = {}
+    onNotificationClick: (() -> Unit)? = null,
+    onNavigateBack: (() -> Unit)? = null
 ) {
     val languageManager = LocalLanguageManager.current
     val profile = LocalWearWiseProfile.current
+    val context = LocalContext.current
     val currentLang = languageManager?.currentLanguage?.collectAsState()?.value ?: AppLanguage.ENGLISH
     val displayTitle = title ?: languageManager?.getString("app_title", currentLang) ?: "WEARWISE"
-    val displaySubtitle = subtitle ?: languageManager?.getString("app_subtitle", currentLang) ?: "AI COUTURE"
+    val contextualTitle = if (onNavigateBack != null) subtitle ?: displayTitle else displayTitle
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(DarkNavyBg)
-            .padding(horizontal = 20.dp, vertical = 14.dp)
+            .padding(horizontal = 20.dp, vertical = 8.dp)
             .testTag("wearwise_top_bar"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column {
-            Text(
-                text = displayTitle,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 3.sp,
-                color = TextPrimary
-            )
-            if (displaySubtitle.isNotEmpty()) {
-                Text(
-                    text = displaySubtitle,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp,
-                    color = CoutureAmber
-                )
+        if (onNavigateBack != null) {
+            Box(Modifier.size(40.dp).background(CardElevated).clickable(onClick = onNavigateBack), contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
             }
-        }
+        } else if (userAvatarRes != null) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(CardSelected).clickable(onClick = onAvatarClick), contentAlignment = Alignment.Center) {
+                if (!profile?.profileImage.isNullOrBlank()) {
+                    AsyncImage(
+                        model = profile?.profileImage,
+                        contentDescription = profile?.firstName ?: "Profile photo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text(
+                        profile?.firstName?.firstOrNull()?.uppercase() ?: "M",
+                        color = TextPrimary,
+                        fontSize = 14.sp,
+                        fontFamily = com.example.ui.theme.PlusJakartaSans
+                    )
+                }
+            }
+        } else Spacer(Modifier.size(40.dp))
+        Text(
+            text = contextualTitle.uppercase(),
+            fontSize = 17.sp,
+            fontFamily = com.example.ui.theme.PlayfairDisplay,
+            fontWeight = FontWeight.SemiBold,
+            color = TextPrimary
+        )
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (languageManager != null) {
+            /*if (languageManager != null) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(CardElevated)
-                        .border(1.dp, RoyalElectricViolet.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                        .border(1.dp, RoyalElectricViolet.copy(alpha = 0.5f), RoundedCornerShape(0.dp))
                         .clickable { languageManager.toggleLanguage() }
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                         .testTag("language_toggle_btn"),
@@ -151,15 +171,29 @@ fun WearWiseTopBar(
                     )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
-            }
+            }*/
 
             if (showNotification) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
                         .background(CardElevated)
-                        .clickable(onClick = onNotificationClick),
+                        .clickable {
+                            if (onNotificationClick != null) {
+                                onNotificationClick()
+                            } else {
+                                val settingsIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                } else {
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                }
+                                context.startActivity(settingsIntent)
+                            }
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -169,10 +203,9 @@ fun WearWiseTopBar(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(12.dp))
-            }
+            } else Spacer(Modifier.size(40.dp))
 
-            if (userAvatarRes != null) {
+            /*if (userAvatarRes != null) {
                 if (!profile?.profileImage.isNullOrBlank()) {
                     AsyncImage(
                         model = profile?.profileImage,
@@ -188,7 +221,7 @@ fun WearWiseTopBar(
                         contentAlignment = Alignment.Center
                     ) { Icon(Icons.Default.Person, contentDescription = profile?.firstName ?: "Profile", tint = TextSecondary) }
                 }
-            }
+            }*/
         }
     }
 }
@@ -204,39 +237,42 @@ fun WearWiseBottomBar(
     val items = listOf(
         NavigationItem("outfits", languageManager?.getString("nav_outfits", currentLang) ?: "Outfits", Icons.Default.AutoAwesome),
         NavigationItem("closet", languageManager?.getString("nav_closet", currentLang) ?: "Closet", Icons.Default.Checkroom),
-        NavigationItem("avatar", languageManager?.getString("nav_avatar", currentLang) ?: "Avatar", Icons.Default.Person),
+        NavigationItem("avatar", "Studio", Icons.Default.Person),
         NavigationItem("planner", languageManager?.getString("nav_planner", currentLang) ?: "Planner", Icons.Default.CalendarMonth),
-        NavigationItem("shopping", languageManager?.getString("nav_shop", currentLang) ?: "Shop", Icons.Default.Lightbulb),
-        NavigationItem("profile", languageManager?.getString("nav_profile", currentLang) ?: "Profile", Icons.Default.Tune)
+        NavigationItem("profile", languageManager?.getString("nav_profile", currentLang) ?: "Profile", Icons.Default.Person)
     )
 
     Surface(
         color = CardElevated,
-        tonalElevation = 8.dp,
+        tonalElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
             .testTag("wearwise_bottom_bar")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+                .height(56.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEach { item ->
                 val selected = currentRoute == item.route
+                val selectedBackground = if (WearWisePalette.isLight) RoyalElectricViolet else Color.White
+                val selectedForeground = if (WearWisePalette.isLight) Color.White else ObsidianBlack
                 val contentColor by animateColorAsState(
-                    targetValue = if (selected) RoyalElectricViolet else TextMuted,
+                    targetValue = if (selected) selectedForeground else TextMuted,
                     label = "BottomBarColor"
                 )
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .fillMaxSize()
+                        .background(if (selected) selectedBackground else Color.Transparent)
                         .clickable { onNavigate(item.route) }
-                        .padding(horizontal = 3.dp, vertical = 6.dp)
+                        .padding(horizontal = 3.dp, vertical = 5.dp)
                         .testTag("nav_tab_${item.route}"),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -273,19 +309,19 @@ fun WearWiseButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    trailingIcon: ImageVector? = Icons.AutoMirrored.Filled.ArrowForward,
+    trailingIcon: ImageVector? = null,
     backgroundColor: Color = RoyalElectricViolet
 ) {
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(0.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = backgroundColor,
             contentColor = Color.White
         ),
         modifier = modifier
-            .height(56.dp)
+            .height(48.dp)
             .testTag("wearwise_button")
     ) {
         Row(
@@ -294,9 +330,8 @@ fun WearWiseButton(
         ) {
             Text(
                 text = text,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
             )
             if (trailingIcon != null) {
                 Spacer(modifier = Modifier.width(8.dp))
@@ -322,13 +357,13 @@ fun WearWiseCard(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(backgroundColor)
-            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
+            .border(1.dp, borderColor)
             .then(
                 if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
             )
-            .padding(16.dp)
+            .padding(20.dp)
     ) {
         content()
     }
@@ -386,9 +421,9 @@ fun WearWiseClothingCard(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(CardElevated)
-            .border(1.dp, CardBorder, RoundedCornerShape(18.dp))
+            .border(1.dp, CardBorder)
             .clickable(onClick = onClick)
             .testTag("clothing_card_${item.id}")
     ) {
@@ -397,7 +432,7 @@ fun WearWiseClothingCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(160.dp)
-                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .background(CardElevated)
             ) {
                 if (item.imageRes != null) {
@@ -420,7 +455,7 @@ fun WearWiseClothingCard(
                 Box(
                     modifier = Modifier
                         .padding(8.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(Color(0xCC0B0D14))
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .align(Alignment.TopStart)
@@ -458,7 +493,7 @@ fun WearWiseClothingCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(ChipActiveBg)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
@@ -520,9 +555,9 @@ fun WearWiseOutfitCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(3f / 4f)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(CardElevated)
-                .border(1.dp, CardBorder, RoundedCornerShape(24.dp))
+                .border(1.dp, CardBorder)
         ) {
             OutfitHeroArtwork(outfit, isGeneratingPreview, previewError, onGeneratePreview)
 
@@ -560,7 +595,7 @@ fun WearWiseOutfitCard(
                     Spacer(modifier = Modifier.height(4.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(CoutureAmber)
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
@@ -747,7 +782,7 @@ fun WearWiseOutfitCard(
             )
             Button(
                 onClick = onTryAnother,
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(0.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = CardElevated,
                     contentColor = TextPrimary
@@ -755,7 +790,7 @@ fun WearWiseOutfitCard(
                 modifier = Modifier
                     .height(56.dp)
                     .weight(1f)
-                    .border(1.dp, CardBorder, RoundedCornerShape(28.dp))
+                    .border(1.dp, CardBorder)
             ) {
                 Text(
                     text = "Try Another",
@@ -775,7 +810,7 @@ private fun RecommendedOutfitItem(item: ClothingItem) {
             context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 }
         }
         Box(
-            modifier = Modifier.size(82.dp).clip(RoundedCornerShape(12.dp)).background(CardElevated),
+            modifier = Modifier.size(82.dp).clip(RoundedCornerShape(0.dp)).background(CardElevated),
             contentAlignment = Alignment.Center
         ) {
             if (image != null) AsyncImage(image, item.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -819,7 +854,7 @@ private fun OutfitHeroArtwork(
                         Text(error, color = TextSecondary, fontSize = 11.sp, textAlign = TextAlign.Center, lineHeight = 15.sp)
                     }
                     val quotaReached = error?.contains("generation limit", ignoreCase = true) == true
-                    Button(onClick = onGenerate, enabled = !isGenerating && !quotaReached, shape = RoundedCornerShape(20.dp), colors = ButtonDefaults.buttonColors(containerColor = CoutureAmber, contentColor = ObsidianBlack)) {
+                    Button(onClick = onGenerate, enabled = !isGenerating && !quotaReached, shape = RoundedCornerShape(0.dp), colors = ButtonDefaults.buttonColors(containerColor = CoutureAmber, contentColor = ObsidianBlack)) {
                         Text(
                             when {
                                 quotaReached -> "AI LIMIT REACHED"
@@ -853,8 +888,8 @@ private fun WardrobeOutfitCollage(items: List<ClothingItem>, modifier: Modifier 
                         context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 }
                     }
                     Box(
-                        modifier = Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(14.dp))
-                            .background(CardSelected).border(1.dp, CardBorder, RoundedCornerShape(14.dp)),
+                        modifier = Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(0.dp))
+                            .background(CardSelected).border(1.dp, CardBorder, RoundedCornerShape(0.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         if (image != null) AsyncImage(image, item.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -970,9 +1005,9 @@ fun WearWiseColorChip(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(24.dp))
+            .border(1.dp, border)
             .clickable(onClick = onToggle)
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .testTag("color_chip_$colorName")

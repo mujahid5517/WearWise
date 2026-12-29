@@ -362,7 +362,7 @@ fun LegacyColorAnalysisScreen(
                 Image(
                     bitmap.asImageBitmap(),
                     contentDescription = "Selected photo for color analysis",
-                    modifier = Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(22.dp)).background(CardElevated)
+                    modifier = Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(0.dp)).background(CardElevated)
                 )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -391,7 +391,7 @@ fun LegacyColorAnalysisScreen(
             state.errorMessage?.let { message ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF351A24)),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(0.dp)
                 ) {
                     Row(
                         Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
@@ -417,7 +417,7 @@ fun LegacyColorAnalysisScreen(
                 val avoidSwatches = savedSwatches(profile.colorsToAvoid, profile.colorsToAvoidHexes)
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CardElevated),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(0.dp),
                     border = BorderStroke(1.dp, CardBorder)
                 ) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -452,7 +452,7 @@ fun LegacyColorAnalysisScreen(
 private fun AnalysisResultCard(result: ColorAnalysisResult) {
     Card(
         colors = CardDefaults.cardColors(containerColor = CardElevated),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(0.dp),
         border = BorderStroke(1.dp, CardBorder)
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

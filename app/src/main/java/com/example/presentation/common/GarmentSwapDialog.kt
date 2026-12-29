@@ -119,9 +119,9 @@ fun GarmentSwapDialog(
                         val isSelected = selectedCategory.equals(cat, ignoreCase = true)
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(0.dp))
                                 .background(if (isSelected) RoyalElectricViolet else CardElevated)
-                                .border(1.dp, if (isSelected) RoyalElectricViolet else CardBorder, RoundedCornerShape(16.dp))
+                                .border(1.dp, if (isSelected) RoyalElectricViolet else CardBorder, RoundedCornerShape(0.dp))
                                 .clickable { selectedCategory = cat }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
@@ -187,9 +187,9 @@ private fun GarmentPickerRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(CardElevated)
-            .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
+            .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
             .clickable(onClick = onSelect)
             .padding(10.dp)
             .testTag("swap_item_${item.id}")
@@ -201,7 +201,7 @@ private fun GarmentPickerRow(
             Box(
                 modifier = Modifier
                     .size(54.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .background(CardElevated)
             ) {
                 if (item.imageRes != null) {
@@ -236,7 +236,7 @@ private fun GarmentPickerRow(
                     Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(CardBorder)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
@@ -260,7 +260,7 @@ private fun GarmentPickerRow(
 
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .background(Color(0x33F59E0B))
                     .padding(horizontal = 6.dp, vertical = 3.dp)
             ) {

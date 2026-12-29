@@ -25,6 +25,23 @@ import kotlin.coroutines.resumeWithException
  */
 data class CommunityPhotoUpload(val path: String, val publicUrl: String)
 
+internal fun validateCommunityImage(bytes: ByteArray, mimeType: String) {
+    require(bytes.size <= MAX_COMMUNITY_IMAGE_BYTES) { "Photo must be 8 MB or smaller." }
+    val validSignature = when (mimeType) {
+        "image/jpeg" -> bytes.size >= 3 &&
+            bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()
+        "image/png" -> {
+            val signature = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+            bytes.size >= signature.size && signature.indices.all { bytes[it] == signature[it] }
+        }
+        "image/webp" -> bytes.size >= 12 &&
+            String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+            String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP"
+        else -> false
+    }
+    require(validSignature) { "Choose a valid JPEG, PNG, or WebP image." }
+}
+
 class SupabaseCommunityPhotoStore(
     private val context: Context,
     private val firebaseAuth: FirebaseAuth,
@@ -57,7 +74,7 @@ class SupabaseCommunityPhotoStore(
             output.toByteArray()
         } ?: error("Could not open the selected photo.")
 
-        require(bytes.isNotEmpty()) { "The selected photo is empty." }
+        validateCommunityImage(bytes, mimeType)
         val extension = when (mimeType) {
             "image/jpeg" -> "jpg"
             "image/png" -> "png"
@@ -131,7 +148,9 @@ class SupabaseCommunityPhotoStore(
 
     private companion object {
         const val BUCKET_ID = "community-posts"
-        const val MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+        const val MAX_UPLOAD_BYTES = MAX_COMMUNITY_IMAGE_BYTES
         val ALLOWED_MIME_TYPES = setOf("image/jpeg", "image/png", "image/webp")
     }
 }
+
+private const val MAX_COMMUNITY_IMAGE_BYTES = 8 * 1024 * 1024

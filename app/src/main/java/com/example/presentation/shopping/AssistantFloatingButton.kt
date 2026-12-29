@@ -90,10 +90,10 @@ fun AssistantFloatingButton(
             modifier = Modifier
                 .offset { IntOffset(positionX.roundToInt(), positionY.roundToInt()) }
                 .size(buttonSize)
-                .shadow(12.dp, RoundedCornerShape(20.dp))
-                .clip(RoundedCornerShape(20.dp))
+                .shadow(12.dp, RoundedCornerShape(0.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(RoyalElectricViolet)
-                .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(20.dp))
+                .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(0.dp))
                 .pointerInput(widthPx, heightPx) {
                     detectDragGestures(
                         onDragEnd = ::saveSnappedPosition,

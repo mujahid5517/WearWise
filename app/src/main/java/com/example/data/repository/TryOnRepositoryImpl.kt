@@ -186,10 +186,6 @@ class TryOnRepositoryImpl(
         if (garments.size > 6) {
             throw TryOnGenerationException.InvalidImage("Select up to six clothing items for one outfit.")
         }
-        if (apiKey.isBlank()) {
-            throw TryOnGenerationException.InvalidImage("Add a Gemini API key in Profile before generating a try-on.")
-        }
-
         val personImage = try {
             if (modelImageRes != null) fileStore.encodeDrawable(context, modelImageRes)
             else fileStore.encodeForApi(userPhotoUri)
