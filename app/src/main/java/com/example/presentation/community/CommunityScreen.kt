@@ -149,7 +149,7 @@ fun CommunityScreen(
                         Card(
                             colors = CardDefaults.cardColors(containerColor = CardElevated),
                             border = BorderStroke(1.dp, CardBorder),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { shareComposerExpanded = true }
@@ -185,7 +185,7 @@ fun CommunityScreen(
                         Card(
                             colors = CardDefaults.cardColors(containerColor = CardElevated),
                             border = BorderStroke(1.dp, CardBorder),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(0.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -220,7 +220,7 @@ fun CommunityScreen(
                                             )
                                         },
                                         modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(14.dp)
+                                        shape = RoundedCornerShape(0.dp)
                                     ) {
                                         Icon(Icons.Default.Image, contentDescription = null)
                                         Spacer(Modifier.width(8.dp))
@@ -234,7 +234,7 @@ fun CommunityScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(max = 280.dp)
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .clip(RoundedCornerShape(0.dp))
                                             .background(CardBorder)
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -282,7 +282,7 @@ fun CommunityScreen(
                                         enabled = caption.isNotBlank() && !state.isPublishing,
                                         onClick = { viewModel.publish(photo, caption.trim()) },
                                         modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(14.dp)
+                                        shape = RoundedCornerShape(0.dp)
                                     ) {
                                         if (state.isPublishing) {
                                             CircularProgressIndicator(
@@ -310,7 +310,7 @@ fun CommunityScreen(
                     item {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = CardElevated),
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(0.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -327,7 +327,7 @@ fun CommunityScreen(
                     item {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = CardElevated),
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(0.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -401,7 +401,7 @@ private fun CommunityPostCard(
 
     Card(
         colors = CardDefaults.cardColors(containerColor = CardElevated),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(0.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column {

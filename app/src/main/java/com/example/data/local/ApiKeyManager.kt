@@ -20,12 +20,23 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+enum class GeminiTextModel(val modelId: String, val label: String) {
+    FLASH("gemini-2.5-flash", "Gemini 2.5 Flash (Fast)"),
+    PRO("gemini-2.5-pro", "Gemini 2.5 Pro (Detailed)")
+}
+
 class ApiKeyManager(context: Context) {
 
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _customApiKeyFlow = MutableStateFlow(readCustomApiKey())
     val customApiKeyFlow: StateFlow<String?> = _customApiKeyFlow.asStateFlow()
+    private val _geminiTextModelFlow = MutableStateFlow(readGeminiTextModel())
+    val geminiTextModelFlow: StateFlow<GeminiTextModel> = _geminiTextModelFlow.asStateFlow()
+
+    init {
+        GeminiClient.setPreferredTextModel(_geminiTextModelFlow.value.modelId)
+    }
 
     fun getCustomApiKey(): String? {
         return readCustomApiKey()
@@ -56,6 +67,17 @@ class ApiKeyManager(context: Context) {
         prefs.edit().remove(KEY_GEMINI_API_KEY).apply()
         _customApiKeyFlow.value = null
         Log.d("ApiKeyManager", "Custom API key cleared")
+    }
+
+    fun setGeminiTextModel(model: GeminiTextModel) {
+        prefs.edit().putString(KEY_GEMINI_TEXT_MODEL, model.modelId).apply()
+        _geminiTextModelFlow.value = model
+        GeminiClient.setPreferredTextModel(model.modelId)
+    }
+
+    private fun readGeminiTextModel(): GeminiTextModel {
+        val modelId = prefs.getString(KEY_GEMINI_TEXT_MODEL, null)
+        return GeminiTextModel.entries.firstOrNull { it.modelId == modelId } ?: GeminiTextModel.FLASH
     }
 
     fun getGroqApiKey(): String? {
@@ -147,6 +169,7 @@ class ApiKeyManager(context: Context) {
     companion object {
         private const val PREFS_NAME = "wearwise_secure_prefs"
         private const val KEY_GEMINI_API_KEY = "custom_gemini_api_key"
+        private const val KEY_GEMINI_TEXT_MODEL = "gemini_text_model"
         private const val KEY_GROQ_API_KEY = "custom_groq_api_key"
         private const val KEY_ALIAS = "wearwise_gemini_api_key"
         private const val ANDROID_KEY_STORE = "AndroidKeyStore"

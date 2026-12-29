@@ -236,9 +236,9 @@ fun ShoppingScreen(
             uiState.weatherDescription?.let { weatherText ->
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(CardElevated)
-                        .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+                        .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
@@ -254,12 +254,12 @@ fun ShoppingScreen(
                 val selected = uiState.selectedOccasion == item
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(if (selected) ChipActiveBg else ChipInactiveBg)
                         .border(
                             1.dp,
                             if (selected) ChipActiveBorder else ChipInactiveBorder,
-                            RoundedCornerShape(16.dp)
+                            RoundedCornerShape(0.dp)
                         )
                         .clickable(enabled = viewModel != null) { viewModel?.selectOccasion(item) }
                         .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -497,7 +497,7 @@ private fun AssistantMessageBubble(message: ShoppingChatMessage, onVisualizeOutf
                     )
                 )
                 .background(CardElevated)
-                .border(1.dp, CardBorder, RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 18.dp))
+                .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Column {
@@ -571,9 +571,9 @@ private fun LoadingBubble() {
         Spacer(modifier = Modifier.width(8.dp))
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(CardElevated)
-                .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+                .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -680,7 +680,7 @@ fun ShoppingWishlistScreen(
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth().testTag("shopping_search"),
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(0.dp)
                 )
             }
             item {
@@ -892,13 +892,6 @@ fun ShoppingWishlistScreen(
     }
 }
 
-internal data class ShoppingExpenseSummary(
-    val purchasedItemCount: Int = 0
-)
-
-internal fun summarizePurchases(items: List<ShoppingItem>): ShoppingExpenseSummary =
-    ShoppingExpenseSummary(purchasedItemCount = items.sumOf { it.quantity.coerceAtLeast(1) })
-
 internal fun filterShoppingItems(
     items: List<ShoppingItem>,
     query: String,
@@ -950,9 +943,9 @@ private fun ShoppingHero(onOpenAssistant: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(Brush.linearGradient(listOf(Color(0xFF3B236E), Color(0xFF191B34), CardElevated)))
-            .border(1.dp, RoyalElectricViolet.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+            .border(1.dp, RoyalElectricViolet.copy(alpha = 0.35f), RoundedCornerShape(0.dp))
             .padding(20.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -970,7 +963,7 @@ private fun ShoppingHero(onOpenAssistant: () -> Unit) {
             )
             Button(
                 onClick = onOpenAssistant,
-                shape = RoundedCornerShape(13.dp),
+                shape = RoundedCornerShape(0.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = RoyalElectricViolet)
             ) {
                 Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1083,7 +1076,7 @@ private fun ShoppingProductCard(
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Box(
                 modifier = Modifier.fillMaxWidth().aspectRatio(0.95f)
-                    .clip(RoundedCornerShape(15.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .background(Brush.linearGradient(listOf(RoyalElectricViolet.copy(alpha = 0.28f), CardElevated, CardBorder))),
                 contentAlignment = Alignment.Center
             ) {
@@ -1096,7 +1089,7 @@ private fun ShoppingProductCard(
                 Text(
                     if (item.reason.startsWith("Your closet", true)) "WARDROBE GAP" else "SAVED IDEA",
                     modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
-                        .clip(RoundedCornerShape(8.dp)).background(DarkNavyBg.copy(alpha = 0.88f))
+                        .clip(RoundedCornerShape(0.dp)).background(DarkNavyBg.copy(alpha = 0.88f))
                         .padding(horizontal = 7.dp, vertical = 4.dp),
                     color = TextSecondary,
                     fontSize = 8.sp,
@@ -1303,9 +1296,9 @@ private fun QuickPromptsSection(onSelectPrompt: (String) -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .background(CardElevated)
-                    .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                    .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                     .clickable { onSelectPrompt(prompt) }
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
@@ -1332,9 +1325,9 @@ private fun ErrorCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(DangerContainer)
-            .border(1.dp, DangerBorder, RoundedCornerShape(14.dp))
+            .border(1.dp, DangerBorder, RoundedCornerShape(0.dp))
             .padding(14.dp)
     ) {
         Column {
@@ -1369,7 +1362,7 @@ private fun ErrorCard(
                     Button(
                         onClick = onNavigateToProfile,
                         colors = ButtonDefaults.buttonColors(containerColor = RoyalElectricViolet),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(0.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Icon(
@@ -1384,7 +1377,7 @@ private fun ErrorCard(
                 } else {
                     OutlinedButton(
                         onClick = onRetry,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(0.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Icon(
@@ -1421,9 +1414,9 @@ private fun SurfaceInputBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(CardElevated)
-                .border(1.dp, CardBorder, RoundedCornerShape(24.dp))
+                .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

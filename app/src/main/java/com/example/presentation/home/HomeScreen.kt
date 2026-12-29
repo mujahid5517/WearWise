@@ -67,6 +67,7 @@ import com.example.presentation.planner.PlannerViewModel
 import com.example.presentation.common.GarmentSwapDialog
 import com.example.presentation.common.WearWiseCard
 import com.example.presentation.common.WearWiseButton
+import com.example.presentation.common.DailyLookCard
 import com.example.presentation.common.WearWiseDrawables
 import com.example.presentation.common.WearWiseOutfitCard
 import com.example.presentation.common.WearWiseTopBar
@@ -412,7 +413,11 @@ fun HomeScreen(
     onNavigateToPlanner: () -> Unit,
     onNavigateToProfile: () -> Unit,
     onNavigateToFeedback: () -> Unit,
-    onNavigateToCommunity: () -> Unit = {}
+    onNavigateToCommunity: () -> Unit = {},
+    onNavigateToShopping: () -> Unit = {},
+    onNavigateToAssistant: () -> Unit = {},
+    onNavigateToTrips: () -> Unit = {},
+    onTryOnOutfit: (Outfit) -> Unit = { onNavigateToAvatar() }
 ) {
     val context = LocalContext.current
     val outfitState by viewModel.outfit.collectAsState()
@@ -480,79 +485,19 @@ fun HomeScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
-            WearWiseButton(
-                text = "Explore style community",
-                onClick = onNavigateToCommunity,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Greeting follows the currently signed-in user's profile.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(CoutureAmber)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "AI STYLIST ACTIVE",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                            color = CoutureAmber
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Good Morning,\n$userName",
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        lineHeight = 32.sp,
-                        color = TextPrimary
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(CardElevated)
-                        .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            tint = CoutureAmber,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Column {
-                            Text(
-                                text = if (plannerSuggestion != null) "Today" else "${outfit.score}%",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = if (plannerSuggestion != null) "Weather" else "Match",
-                                fontSize = 9.sp,
-                                color = TextMuted
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = "Good morning, $userName",
+                    style = androidx.compose.material3.MaterialTheme.typography.headlineLarge,
+                    color = TextPrimary
+                )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Weather & Schedule Strip
             Row(
@@ -563,9 +508,9 @@ fun HomeScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { onNavigateToPlanner() }
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(CardElevated)
-                        .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                        .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -589,9 +534,9 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(CardElevated)
-                        .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                        .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -611,7 +556,7 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             // An empty planner selection is an explicit empty state. Every real outfit uses
             // the complete shared stylist card below.
@@ -632,7 +577,7 @@ fun HomeScreen(
                                         val image: Any? = item.imageUri ?: item.imageUrl ?: item.imageRes ?: item.catalogAssetName?.let {
                                             context.resources.getIdentifier(it, "drawable", context.packageName).takeIf { id -> id != 0 }
                                         }
-                                        if (image != null) AsyncImage(image, item.name, Modifier.size(62.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+                                        if (image != null) AsyncImage(image, item.name, Modifier.size(62.dp).clip(RoundedCornerShape(0.dp)), contentScale = ContentScale.Crop)
                                         Text(item.name, color = TextSecondary, fontSize = 9.sp, maxLines = 2)
                                     }
                                 }
@@ -655,9 +600,9 @@ fun HomeScreen(
                     }
                 }
             } else {
-                WearWiseOutfitCard(
+                DailyLookCard(
                     outfit = outfit,
-                    onWearThis = {
+                    onWearToday = {
                         viewModel.wearCurrentRecommendation { error ->
                             Toast.makeText(context, error ?: "Look logged as today's ensemble!", Toast.LENGTH_SHORT).show()
                         }
@@ -666,9 +611,7 @@ fun HomeScreen(
                         if (plannerSuggestion != null) plannerViewModel.generateAnother()
                         else viewModel.shuffleRecommendation()
                     },
-                    isGeneratingPreview = generatingOutfitPreview,
-                    previewError = outfitPreviewError,
-                    onGeneratePreview = viewModel::retryOutfitPreview
+                    onTryOn = { onTryOnOutfit(outfit) }
                 )
             }
 
@@ -698,9 +641,9 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 10.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(CardElevated)
-                        .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
+                        .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                         .clickable(enabled = !generatingAiLook) {
                             viewModel.generateAiRecommendation { success, aiEnhanced ->
                                 val message = when {
@@ -724,9 +667,9 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 10.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(CardElevated)
-                        .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
+                        .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                         .clickable {
                                     if (plannerSuggestion != null) {
                                         plannerViewModel.saveWeatherRecommendation(plannerSuggestion!!) { created ->
@@ -781,6 +724,18 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
+            Spacer(modifier = Modifier.height(16.dp))
+            Text("Explore & Tools", style = androidx.compose.material3.MaterialTheme.typography.headlineSmall, color = TextPrimary)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeToolCard("Assistant", "Ask your stylist", Modifier.weight(1f), onNavigateToAssistant)
+                HomeToolCard("Lookbook", "Community looks", Modifier.weight(1f), onNavigateToCommunity)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeToolCard("Shop Edit", "Curated gaps", Modifier.weight(1f), onNavigateToShopping)
+                HomeToolCard("Travel Packing", "Plan a trip", Modifier.weight(1f), onNavigateToTrips)
+            }
             Spacer(modifier = Modifier.height(24.dp))
         }
     }
@@ -797,6 +752,27 @@ fun HomeScreen(
             },
             onDismiss = { activeSwapSlot = null }
         )
+    }
+}
+
+@Composable
+private fun HomeToolCard(
+    title: String,
+    subtitle: String,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .height(72.dp)
+            .background(CardElevated)
+            .border(1.dp, CardBorder)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(subtitle, color = TextSecondary, fontSize = 11.sp)
     }
 }
 
@@ -828,7 +804,7 @@ private fun DecomposedGarmentItem(
                 Box(
                     modifier = Modifier
                         .size(46.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(CardElevated)
                 ) {
                     if (slot.imageRes != null) {
@@ -861,7 +837,7 @@ private fun DecomposedGarmentItem(
                         Spacer(modifier = Modifier.width(6.dp))
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(0.dp))
                                 .background(CardBorder)
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {

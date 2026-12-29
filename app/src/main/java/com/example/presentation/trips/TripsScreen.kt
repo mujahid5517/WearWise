@@ -58,13 +58,13 @@ fun TripsScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = Color.White
+                        tint = TextPrimary
                     )
                 }
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = "AI TRAVEL PACKING ASSISTANT",
-                    color = Color.White,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
                     letterSpacing = 1.sp
@@ -102,14 +102,14 @@ fun TripsScreen(
                     Spacer(Modifier.height(16.dp))
                     Text(
                         text = "No Trips Planned Yet",
-                        color = Color.White,
+                        color = TextPrimary,
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = "Plan your next journey and let Gemini AI generate your custom packing list and daily outfits using your available wardrobe.",
-                        color = Color.White.copy(alpha = 0.7f),
+                        color = TextPrimary.copy(alpha = 0.7f),
                         fontSize = 13.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
@@ -118,9 +118,9 @@ fun TripsScreen(
                         onClick = onNavigateToCreateTrip,
                         colors = ButtonDefaults.buttonColors(containerColor = CoutureAmber)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, tint = Color.Black)
+                        Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondary)
                         Spacer(Modifier.width(8.dp))
-                        Text("Plan New Trip", color = Color.Black, fontWeight = FontWeight.Bold)
+                        Text("Plan New Trip", color = MaterialTheme.colorScheme.onSecondary, fontWeight = FontWeight.Bold)
                     }
                 }
             } else {
@@ -138,7 +138,7 @@ fun TripsScreen(
                         ) {
                             Text(
                                 text = "Your Trips (${trips.size})",
-                                color = Color.White,
+                                color = TextPrimary,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
                             )
@@ -197,7 +197,7 @@ private fun TripCard(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(RoyalElectricViolet.copy(alpha = 0.3f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -211,13 +211,13 @@ private fun TripCard(
                     Column {
                         Text(
                             text = trip.destination,
-                            color = Color.White,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp
                         )
                         Text(
                             text = "${trip.departureDate} → ${trip.returnDate}",
-                            color = Color.White.copy(alpha = 0.6f),
+                            color = TextPrimary.copy(alpha = 0.6f),
                             fontSize = 12.sp
                         )
                     }
@@ -227,7 +227,7 @@ private fun TripCard(
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Delete Trip",
-                        tint = Color.White.copy(alpha = 0.5f),
+                        tint = TextPrimary.copy(alpha = 0.5f),
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -244,7 +244,7 @@ private fun TripCard(
                 ) {
                     Surface(
                         color = CoutureAmber.copy(alpha = 0.15f),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(0.dp)
                     ) {
                         Text(
                             text = trip.occasion,
@@ -257,7 +257,7 @@ private fun TripCard(
                     if (trip.repackingAlert.isNotBlank()) {
                         Surface(
                             color = WarningContainer,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(0.dp),
                             border = androidx.compose.foundation.BorderStroke(1.dp, CoutureAmber.copy(alpha = 0.6f))
                         ) {
                             Row(
@@ -283,7 +283,7 @@ private fun TripCard(
                 }
                 Text(
                     text = "Packed: $packedCount / $totalCount",
-                    color = Color.White.copy(alpha = 0.8f),
+                    color = TextPrimary.copy(alpha = 0.8f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -313,7 +313,7 @@ private fun TripCard(
                         )
                         Text(
                             text = "${trip.transportMode} · ${trip.travelDistanceKm} km",
-                            color = Color.White.copy(alpha = 0.6f),
+                            color = TextPrimary.copy(alpha = 0.6f),
                             fontSize = 11.sp
                         )
                     }
@@ -331,9 +331,9 @@ private fun TripCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
+                    .clip(RoundedCornerShape(0.dp)),
                 color = if (packedCount == totalCount && totalCount > 0) CoutureEmerald else CoutureAmber,
-                trackColor = Color.White.copy(alpha = 0.1f)
+                trackColor = TextPrimary.copy(alpha = 0.1f)
             )
         }
     }

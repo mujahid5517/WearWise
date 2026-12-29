@@ -35,6 +35,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val themeMode by container.themePreferences.themeMode.collectAsState()
+            val fontType by container.themePreferences.fontType.collectAsState()
+            val fontSize by container.themePreferences.fontSize.collectAsState()
             val darkTheme = themeMode.resolvesToDark(isSystemInDarkTheme())
             SideEffect {
                 window.statusBarColor = AndroidColor.TRANSPARENT
@@ -44,9 +46,12 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !darkTheme
                 }
             }
-            WearWiseTheme(darkTheme = darkTheme) {
-                WearWiseApp(container = container)
-            }
+            WearWiseTheme(
+                darkTheme = darkTheme,
+                fontType = fontType,
+                fontSize = fontSize,
+                content = { WearWiseApp(container = container) }
+            )
         }
     }
 }

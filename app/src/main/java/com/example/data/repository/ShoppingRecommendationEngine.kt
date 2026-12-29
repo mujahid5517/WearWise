@@ -20,17 +20,6 @@ internal object ShoppingRecommendationEngine {
         focusCategory: String?,
         feedback: Map<String, List<Pair<String, Int>>>
     ): ShoppingAnalysis {
-        val existingCategories = wardrobe.map { it.category.trim() }
-            .filter(String::isNotEmpty)
-        val requested = focusCategory?.trim()?.takeIf(String::isNotEmpty)
-        val categories = if (requested != null) listOf(requested) else wardrobeCategories
-        val missing = categories.filter { category ->
-            existingCategories.none { it.equals(category, ignoreCase = true) }
-        }
-        val style = profile?.stylePreferences?.firstOrNull().orEmpty().ifBlank { "Versatile" }
-        val color = profile?.favoriteColors?.firstOrNull().orEmpty().ifBlank { "Versatile neutral" }
-        val perCategoryBudget = if (missing.isEmpty()) 0.0 else budget.coerceAtLeast(0.0) / missing.size
-        val recommendations = missing.take(if (wardrobe.isEmpty()) 4 else 3).map { category ->
         val counts = wardrobe.groupingBy { normalizeCategory(it.category) }.eachCount()
         val focus = focusCategory?.takeUnless { it.isBlank() || it.equals("All", true) }?.let(::normalizeCategory)
         val missingCategories = targetCategories.filter { (counts[it] ?: 0) == 0 }
@@ -145,13 +134,13 @@ internal object ShoppingRecommendationEngine {
         occasion: String,
         weather: String?,
         isMissing: Boolean
-    ): CategoryGapInfo {
+    ): CategoryGapDetails {
         val cold = weather?.lowercase()?.let {
             listOf("cold", "rain", "snow", "winter").any(it::contains)
         } == true
         val reasonPrefix = if (isMissing) "You have no" else "You are exploring"
         return when (category) {
-            "Outerwear" -> CategoryGapInfo(
+            "Outerwear" -> CategoryGapDetails(
                 name = if (cold) "Insulated Winter Coat"
                 else if (occasion.equals("Formal", true) || occasion.equals("Work", true)) "Structured Tailored Blazer"
                 else "Versatile Casual Jacket",
@@ -159,7 +148,7 @@ internal object ShoppingRecommendationEngine {
                 defaultColor = "Navy",
                 priority = if (cold) "HIGH" else "MEDIUM"
             )
-            "Shoes" -> CategoryGapInfo(
+            "Shoes" -> CategoryGapDetails(
                 name = if (occasion.equals("Formal", true) || occasion.equals("Work", true)) "Classic Formal Shoes"
                 else if (occasion.equals("Sport", true)) "Performance Running Shoes"
                 else "Clean Minimalist Sneakers",
@@ -167,21 +156,21 @@ internal object ShoppingRecommendationEngine {
                 defaultColor = "White",
                 priority = "HIGH"
             )
-            "Bottoms" -> CategoryGapInfo(
+            "Bottoms" -> CategoryGapDetails(
                 name = if (occasion.equals("Formal", true) || occasion.equals("Work", true)) "Tailored Trousers"
                 else "Versatile Dark Denim Jeans",
                 why = "$reasonPrefix bottoms recorded. A versatile pair can work with saved tops.",
                 defaultColor = "Dark Blue",
                 priority = "HIGH"
             )
-            "Tops" -> CategoryGapInfo(
+            "Tops" -> CategoryGapDetails(
                 name = if (occasion.equals("Formal", true) || occasion.equals("Work", true)) "Crisp Oxford Shirt"
                 else "Classic Crewneck Top",
                 why = "$reasonPrefix tops saved for $occasion.",
                 defaultColor = "White",
                 priority = "HIGH"
             )
-            else -> CategoryGapInfo(
+            else -> CategoryGapDetails(
                 name = if (occasion.equals("Formal", true)) "Leather Belt or Watch" else "Everyday Canvas Bag",
                 why = "$reasonPrefix accessories saved to complement $occasion outfits.",
                 defaultColor = "Black",

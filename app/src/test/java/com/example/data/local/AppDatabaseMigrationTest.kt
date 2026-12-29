@@ -25,8 +25,8 @@ class AppDatabaseMigrationTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test
-    fun `version 16 to 23 preserves personal color data and migrates later fields`() = runBlocking {
-        val name = "migration_16_to_23.db"
+    fun `version 16 to 24 preserves personal color data and migrates later fields`() = runBlocking {
+        val name = "migration_16_to_24.db"
         try {
             createCurrentDatabase(name).withDatabase { database ->
                 seedRepresentativeRows(database)
@@ -69,8 +69,8 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun `version 21 to 23 adds missing merged columns with preserved defaults`() = runBlocking {
-        val name = "migration_21_to_23.db"
+    fun `version 21 to 24 adds missing merged columns with preserved defaults`() = runBlocking {
+        val name = "migration_21_to_24.db"
         try {
             createCurrentDatabase(name).withDatabase { database ->
                 seedRepresentativeRows(database)
@@ -92,8 +92,8 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun `version 22 to 23 repairs database version 22 and updates identity hash`() = runBlocking {
-        val name = "migration_22_to_23.db"
+    fun `version 22 to 24 repairs database version 22 and updates identity hash`() = runBlocking {
+        val name = "migration_22_to_24.db"
         try {
             createCurrentDatabase(name).withDatabase { database ->
                 seedRepresentativeRows(database)

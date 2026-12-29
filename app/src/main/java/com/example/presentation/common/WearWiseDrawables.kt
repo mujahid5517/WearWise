@@ -10,6 +10,8 @@ object WearWiseDrawables {
     val TryOnRelaxedChic = R.drawable.tryon_relaxed_chic_1792064724797
     val UserAvatar = R.drawable.user_avatar_1791932164070
     val WearWiseIcon = R.drawable.wearwise_icon_1791931808544
+    val WelcomeFittingRoom = R.drawable.welcome_photo_fitting_room
+    val WelcomeMirror = R.drawable.welcome_photo_mirror
 
     // Capsule Items
     val ItemOxford = R.drawable.item_oxford_1791932032296

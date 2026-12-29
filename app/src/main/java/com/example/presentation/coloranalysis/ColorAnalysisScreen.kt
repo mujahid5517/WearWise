@@ -156,13 +156,13 @@ fun ColorAnalysisScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
-                    tint = Color.White
+                    tint = TextPrimary
                 )
             }
             Spacer(Modifier.width(4.dp))
             Text(
                 text = "AI PERSONAL COLOR ANALYSIS",
-                color = Color.White,
+                color = TextPrimary,
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp
             )
@@ -179,7 +179,7 @@ fun ColorAnalysisScreen(
             Card(
                 colors = CardDefaults.cardColors(containerColor = CoutureAmber.copy(alpha = 0.12f)),
                 border = androidx.compose.foundation.BorderStroke(1.dp, CoutureAmber.copy(alpha = 0.3f)),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(0.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
@@ -195,13 +195,13 @@ fun ColorAnalysisScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = "Aesthetic Styling Notice",
-                            color = Color.White,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
                         Text(
                             text = "When you run the analysis, your selected face photo is sent to Gemini. Lighting, camera filters, and screen calibration can affect results; this is aesthetic style guidance, not a scientific or definitive classification.",
-                            color = Color.White.copy(alpha = 0.8f),
+                            color = TextSecondary,
                             fontSize = 12.sp
                         )
                     }
@@ -217,7 +217,7 @@ fun ColorAnalysisScreen(
                 ) {
                     Text(
                         text = "Face Photo for Undertone Analysis",
-                        color = Color.White,
+                        color = TextPrimary,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
                     )
@@ -247,12 +247,12 @@ fun ColorAnalysisScreen(
                                 Icon(
                                     imageVector = Icons.Default.CameraAlt,
                                     contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.7f),
+                                    tint = TextSecondary,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
                                     text = "No Photo",
-                                    color = Color.White.copy(alpha = 0.6f),
+                                    color = TextSecondary,
                                     fontSize = 12.sp
                                 )
                             }
@@ -291,11 +291,11 @@ fun ColorAnalysisScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = CoutureAmber)
                     ) {
                         if (state.isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.Black)
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onSecondary)
                             Spacer(Modifier.width(8.dp))
-                            Text("Analyzing with Gemini AI...", color = Color.Black)
+                            Text("Analyzing with Gemini AI...", color = MaterialTheme.colorScheme.onSecondary)
                         } else {
-                            Text("✨ Run Gemini Color Analysis", color = Color.Black, fontWeight = FontWeight.Bold)
+                            Text("✨ Run Gemini Color Analysis", color = MaterialTheme.colorScheme.onSecondary, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -316,7 +316,7 @@ fun ColorAnalysisScreen(
                             Column {
                                 Text(
                                     text = "SEASONAL PALETTE",
-                                    color = Color.White.copy(alpha = 0.6f),
+                                    color = TextSecondary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -329,12 +329,12 @@ fun ColorAnalysisScreen(
                             }
                             Surface(
                                 color = RoyalElectricViolet.copy(alpha = 0.3f),
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(0.dp),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, RoyalElectricViolet)
                             ) {
                                 Text(
                                     text = "Undertone: ${state.skinUndertone}",
-                                    color = Color.White,
+                                    color = TextPrimary,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium
@@ -342,7 +342,7 @@ fun ColorAnalysisScreen(
                             }
                         }
 
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                        HorizontalDivider(color = CardBorder)
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -359,7 +359,7 @@ fun ColorAnalysisScreen(
                         ) {
                             Text(
                                 text = "Recommended Colors",
-                                color = Color.White,
+                                color = TextPrimary,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
                             )
@@ -377,7 +377,7 @@ fun ColorAnalysisScreen(
 
                         Text(
                             text = "Colors to Avoid",
-                            color = Color.White,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp
                         )
@@ -390,13 +390,13 @@ fun ColorAnalysisScreen(
                         // Rationale
                         Text(
                             text = "AI Stylist Analysis",
-                            color = Color.White,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp
                         )
                         Text(
                             text = state.rationale,
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = TextSecondary,
                             fontSize = 13.sp,
                             lineHeight = 18.sp
                         )
@@ -413,7 +413,7 @@ fun ColorAnalysisScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text("Saved to Profile", color = Color.White)
                             } else {
-                                Text("Save Analysis to Profile", color = Color.White, fontWeight = FontWeight.Bold)
+                                Text("Save Analysis to Profile", color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -426,8 +426,8 @@ fun ColorAnalysisScreen(
 @Composable
 private fun CharacteristicsItem(label: String, value: String) {
     Column {
-        Text(text = label, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
-        Text(text = value.ifBlank { "N/A" }, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(text = label, color = TextSecondary, fontSize = 11.sp)
+        Text(text = value.ifBlank { "N/A" }, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -445,8 +445,8 @@ private fun ColorSwatchGrid(swatches: List<ColorSwatch>, onRemove: (ColorSwatch)
                             .weight(1f)
                             .height(56.dp),
                         color = parseHexColor(swatch.hex),
-                        shape = RoundedCornerShape(10.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
+                        shape = RoundedCornerShape(0.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder)
                     ) {
                         Box(
                             modifier = Modifier

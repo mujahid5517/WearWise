@@ -52,6 +52,8 @@ android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
+  sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
+
   defaultConfig {
     applicationId = "com.aistudio.wearwise.kxmpzq.githubpreview"
     minSdk = 24
@@ -187,6 +189,7 @@ dependencies {
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(libs.androidx.junit)
+  androidTestImplementation(libs.androidx.room.testing)
   androidTestImplementation(libs.androidx.runner)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)

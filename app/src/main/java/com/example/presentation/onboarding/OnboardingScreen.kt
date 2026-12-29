@@ -278,7 +278,7 @@ fun OnboardingScreen(
             if (currentStep > 1) {
                 Button(
                     onClick = { currentStep-- },
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(0.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = CardElevated,
                         contentColor = TextPrimary
@@ -286,7 +286,7 @@ fun OnboardingScreen(
                     modifier = Modifier
                         .height(56.dp)
                         .weight(1f)
-                        .border(1.dp, CardBorder, RoundedCornerShape(28.dp))
+                        .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                 ) {
                     Text("Back", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
@@ -327,7 +327,7 @@ private fun Step1PersonalProfile(
     ) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(CardElevated)
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
@@ -376,7 +376,7 @@ private fun Step1PersonalProfile(
         OutlinedTextField(
             value = firstName,
             onValueChange = onFirstNameChange,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(0.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = CardElevated,
                 unfocusedContainerColor = CardElevated,
@@ -400,7 +400,7 @@ private fun Step1PersonalProfile(
         OutlinedTextField(
             value = nickname,
             onValueChange = onNicknameChange,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(0.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = CardElevated,
                 unfocusedContainerColor = CardElevated,
@@ -430,9 +430,9 @@ private fun Step1PersonalProfile(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(if (selected) RoyalElectricViolet else CardElevated)
-                        .border(1.dp, if (selected) RoyalElectricViolet else CardBorder, RoundedCornerShape(20.dp))
+                        .border(1.dp, if (selected) RoyalElectricViolet else CardBorder, RoundedCornerShape(0.dp))
                         .clickable { onAgeSelect(range) }
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
@@ -465,9 +465,9 @@ private fun Step1PersonalProfile(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(if (selected) RoyalElectricViolet else CardElevated)
-                        .border(1.dp, if (selected) RoyalElectricViolet else CardBorder, RoundedCornerShape(20.dp))
+                        .border(1.dp, if (selected) RoyalElectricViolet else CardBorder, RoundedCornerShape(0.dp))
                         .clickable { onGenderSelect(gender) }
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
@@ -537,7 +537,7 @@ private fun Step2Lifestyle(
     ) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(CardElevated)
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
@@ -574,9 +574,9 @@ private fun Step2Lifestyle(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(if (selected) RoyalElectricViolet else CardElevated)
-                            .border(1.dp, if (selected) RoyalElectricViolet else CardBorder, RoundedCornerShape(16.dp))
+                            .border(1.dp, if (selected) RoyalElectricViolet else CardBorder, RoundedCornerShape(0.dp))
                             .clickable { onToggleRole(role) }
                             .padding(14.dp)
                     ) {
@@ -605,7 +605,7 @@ private fun Step2Lifestyle(
                             Spacer(modifier = Modifier.height(4.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(RoundedCornerShape(0.dp))
                                     .background(if (selected) Color(0x33000000) else Color(0x336366F1))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
@@ -657,7 +657,7 @@ private fun Step3DressEnvironment(
     ) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(CardElevated)
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
@@ -743,7 +743,7 @@ private fun Step3DressEnvironment(
                             Spacer(modifier = Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(RoundedCornerShape(0.dp))
                                     .background(CardSelected)
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
@@ -792,7 +792,7 @@ private fun Step4SignatureStyle(
     ) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(CardElevated)
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
@@ -914,7 +914,7 @@ private fun Step5ColorPalette(
     ) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(CardElevated)
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
@@ -994,7 +994,7 @@ private fun Step5ColorPalette(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(24.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(0.dp))
                 ) {
                     Box(modifier = Modifier.weight(2f).background(Color(0xFF1E293B)))
                     Box(modifier = Modifier.weight(2f).background(Color(0xFF4D6043)))
@@ -1032,7 +1032,7 @@ private fun Step6Occasions(
     ) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(CardElevated)
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
@@ -1108,7 +1108,7 @@ private fun Step7VirtualTwin(
     ) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(CardElevated)
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
@@ -1139,9 +1139,9 @@ private fun Step7VirtualTwin(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(280.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(CardElevated)
-                .border(1.dp, CardBorder, RoundedCornerShape(20.dp))
+                .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
         ) {
             Image(
                 painter = painterResource(id = WearWiseDrawables.TryOnModel),
@@ -1153,7 +1153,7 @@ private fun Step7VirtualTwin(
             Box(
                 modifier = Modifier
                     .padding(12.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .background(Color(0xCC0B0D14))
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .align(Alignment.TopStart)
@@ -1169,7 +1169,7 @@ private fun Step7VirtualTwin(
             Box(
                 modifier = Modifier
                     .padding(12.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .background(Color(0xCC0B0D14))
                     .padding(horizontal = 10.dp, vertical = 4.dp)
                     .align(Alignment.BottomEnd)
@@ -1222,9 +1222,9 @@ private fun Step7VirtualTwin(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(if (selected) RoyalElectricViolet else CardElevated)
-                        .border(1.dp, if (selected) RoyalElectricViolet else CardBorder, RoundedCornerShape(16.dp))
+                        .border(1.dp, if (selected) RoyalElectricViolet else CardBorder, RoundedCornerShape(0.dp))
                         .clickable { onSelectStature(stat) }
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center

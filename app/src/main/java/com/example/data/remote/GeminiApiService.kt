@@ -185,8 +185,10 @@ object GeminiClient {
     private const val BASE_URL = "https://generativelanguage.googleapis.com/"
     @Volatile
     private var cachedWorkingModel: String? = null
+    @Volatile
+    private var preferredTextModel: String = TEXT_MODEL
 
-    val MODEL_CANDIDATES = listOf(
+    private val legacyModelCandidates = listOf(
         "gemini-3.8-flash",
         "gemini-3.6-flash",
         "gemini-3.5-flash-lite"
@@ -194,6 +196,16 @@ object GeminiClient {
 
     const val TEXT_MODEL = "gemini-3.8-flash"
     const val IMAGE_MODEL = "gemini-nano-banana-2.1"
+
+    fun setPreferredTextModel(model: String) {
+        require(model == "gemini-2.5-flash" || model == "gemini-2.5-pro") {
+            "Unsupported Gemini text model."
+        }
+        if (preferredTextModel != model) {
+            preferredTextModel = model
+            cachedWorkingModel = null
+        }
+    }
 
     private val okHttpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -285,7 +297,11 @@ object GeminiClient {
         }
         require(input.isNotEmpty()) { "Gemini request must include text or image input." }
 
-        val modelCandidates = (listOfNotNull(cachedWorkingModel) + MODEL_CANDIDATES).distinct()
+        val modelCandidates = (
+            listOfNotNull(cachedWorkingModel) +
+                listOf(preferredTextModel) +
+                legacyModelCandidates
+            ).distinct()
         var response: GeminiInteractionResponse? = null
         var lastModelError: HttpException? = null
         for (model in modelCandidates) {

@@ -67,13 +67,13 @@ fun CreateTripScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
-                    tint = Color.White
+                    tint = TextPrimary
                 )
             }
             Spacer(Modifier.width(4.dp))
             Text(
                 text = "PLAN NEW TRIP",
-                color = Color.White,
+                color = TextPrimary,
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp,
                 letterSpacing = 1.sp
@@ -105,13 +105,13 @@ fun CreateTripScreen(
                         Column {
                             Text(
                                 text = "Trip Details & AI Styling",
-                                color = Color.White,
+                                color = TextPrimary,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
                             )
                             Text(
                                 text = "Live destination weather & Gemini AI travel wardrobe",
-                                color = Color.White.copy(alpha = 0.6f),
+                                color = TextPrimary.copy(alpha = 0.6f),
                                 fontSize = 12.sp
                             )
                         }
@@ -127,11 +127,11 @@ fun CreateTripScreen(
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = CoutureAmber,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                                unfocusedBorderColor = TextPrimary.copy(alpha = 0.3f),
                                 focusedLabelColor = CoutureAmber,
-                                unfocusedLabelColor = Color.White.copy(alpha = 0.6f),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
+                                unfocusedLabelColor = TextPrimary.copy(alpha = 0.6f),
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
                             )
                         )
 
@@ -139,7 +139,7 @@ fun CreateTripScreen(
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp)),
+                                    .clip(RoundedCornerShape(0.dp)),
                                 color = CardElevated,
                                 border = androidx.compose.foundation.BorderStroke(1.dp, CoutureAmber.copy(alpha = 0.5f))
                             ) {
@@ -161,7 +161,7 @@ fun CreateTripScreen(
                                             )
                                             Text(
                                                 text = loc.displayName,
-                                                color = Color.White,
+                                                color = TextPrimary,
                                                 fontSize = 13.sp
                                             )
                                         }
@@ -191,11 +191,11 @@ fun CreateTripScreen(
                             },
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = CoutureAmber,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                                unfocusedBorderColor = TextPrimary.copy(alpha = 0.3f),
                                 focusedLabelColor = CoutureAmber,
-                                unfocusedLabelColor = Color.White.copy(alpha = 0.6f),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
+                                unfocusedLabelColor = TextPrimary.copy(alpha = 0.6f),
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
                             )
                         )
 
@@ -204,7 +204,7 @@ fun CreateTripScreen(
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp)),
+                                    .clip(RoundedCornerShape(0.dp)),
                                 color = CardElevated,
                                 border = androidx.compose.foundation.BorderStroke(1.dp, CoutureAmber.copy(alpha = 0.5f))
                             ) {
@@ -226,7 +226,7 @@ fun CreateTripScreen(
                                             )
                                             Text(
                                                 text = loc.displayName,
-                                                color = Color.White,
+                                                color = TextPrimary,
                                                 fontSize = 13.sp
                                             )
                                         }
@@ -249,11 +249,11 @@ fun CreateTripScreen(
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = CoutureAmber,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                                unfocusedBorderColor = TextPrimary.copy(alpha = 0.3f),
                                 focusedLabelColor = CoutureAmber,
-                                unfocusedLabelColor = Color.White.copy(alpha = 0.6f),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
+                                unfocusedLabelColor = TextPrimary.copy(alpha = 0.6f),
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
                             )
                         )
 
@@ -265,18 +265,18 @@ fun CreateTripScreen(
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = CoutureAmber,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                                unfocusedBorderColor = TextPrimary.copy(alpha = 0.3f),
                                 focusedLabelColor = CoutureAmber,
-                                unfocusedLabelColor = Color.White.copy(alpha = 0.6f),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
+                                unfocusedLabelColor = TextPrimary.copy(alpha = 0.6f),
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
                             )
                         )
                     }
 
                     Surface(
                         color = RoyalElectricViolet.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(0.dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -293,7 +293,7 @@ fun CreateTripScreen(
                             )
                             Text(
                                 text = "Estimated Trip Duration: ${state.durationDays} days (${state.durationDays} daily outfits)",
-                                color = Color.White,
+                                color = TextPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -309,7 +309,7 @@ fun CreateTripScreen(
                         ) {
                             Text(
                                 text = "Weather / Climate Forecast",
-                                color = Color.White.copy(alpha = 0.8f),
+                                color = TextPrimary.copy(alpha = 0.8f),
                                 fontSize = 12.sp
                             )
                             if (state.isFetchingWeather) {
@@ -323,7 +323,7 @@ fun CreateTripScreen(
                             } else if (state.liveWeatherSummary != null) {
                                 Surface(
                                     color = CoutureEmerald.copy(alpha = 0.15f),
-                                    shape = RoundedCornerShape(6.dp)
+                                    shape = RoundedCornerShape(0.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -345,11 +345,11 @@ fun CreateTripScreen(
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = CoutureAmber,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                                unfocusedBorderColor = TextPrimary.copy(alpha = 0.3f),
                                 focusedLabelColor = CoutureAmber,
-                                unfocusedLabelColor = Color.White.copy(alpha = 0.6f),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
+                                unfocusedLabelColor = TextPrimary.copy(alpha = 0.6f),
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
                             )
                         )
 
@@ -361,18 +361,18 @@ fun CreateTripScreen(
                                 val selected = state.weatherPreference == opt
                                 Surface(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(0.dp))
                                         .clickable { viewModel.updateWeatherPreference(opt) },
                                     color = if (selected) CoutureAmber else CardElevated,
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(0.dp),
                                     border = androidx.compose.foundation.BorderStroke(
                                         1.dp,
-                                        if (selected) CoutureAmber else Color.White.copy(alpha = 0.2f)
+                                        if (selected) CoutureAmber else TextPrimary.copy(alpha = 0.2f)
                                     )
                                 ) {
                                     Text(
                                         text = opt,
-                                        color = if (selected) Color.Black else Color.White,
+                                        color = if (selected) MaterialTheme.colorScheme.onSecondary else TextPrimary,
                                         fontSize = 11.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -392,11 +392,11 @@ fun CreateTripScreen(
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = CoutureAmber,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                                unfocusedBorderColor = TextPrimary.copy(alpha = 0.3f),
                                 focusedLabelColor = CoutureAmber,
-                                unfocusedLabelColor = Color.White.copy(alpha = 0.6f),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
+                                unfocusedLabelColor = TextPrimary.copy(alpha = 0.6f),
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
                             )
                         )
 
@@ -408,18 +408,18 @@ fun CreateTripScreen(
                                 val selected = state.occasion == opt
                                 Surface(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(0.dp))
                                         .clickable { viewModel.updateOccasion(opt) },
                                     color = if (selected) RoyalElectricViolet else CardElevated,
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(0.dp),
                                     border = androidx.compose.foundation.BorderStroke(
                                         1.dp,
-                                        if (selected) RoyalElectricViolet else Color.White.copy(alpha = 0.2f)
+                                        if (selected) RoyalElectricViolet else TextPrimary.copy(alpha = 0.2f)
                                     )
                                 ) {
                                     Text(
                                         text = opt,
-                                        color = Color.White,
+                                        color = TextPrimary,
                                         fontSize = 11.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -433,7 +433,7 @@ fun CreateTripScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = "Transport Mode",
-                            color = Color.White.copy(alpha = 0.8f),
+                            color = TextPrimary.copy(alpha = 0.8f),
                             fontSize = 12.sp
                         )
 
@@ -453,13 +453,13 @@ fun CreateTripScreen(
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(0.dp))
                                         .clickable { viewModel.updateTransportMode(mode) },
                                     color = if (selected) CoutureAmber else CardElevated,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(0.dp),
                                     border = androidx.compose.foundation.BorderStroke(
                                         1.dp,
-                                        if (selected) CoutureAmber else Color.White.copy(alpha = 0.2f)
+                                        if (selected) CoutureAmber else TextPrimary.copy(alpha = 0.2f)
                                     )
                                 ) {
                                     Row(
@@ -470,13 +470,13 @@ fun CreateTripScreen(
                                         Icon(
                                             imageVector = icon,
                                             contentDescription = mode,
-                                            tint = if (selected) Color.Black else Color.White,
+                                            tint = if (selected) MaterialTheme.colorScheme.onSecondary else TextPrimary,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(Modifier.width(4.dp))
                                         Text(
                                             text = mode,
-                                            color = if (selected) Color.Black else Color.White,
+                                            color = if (selected) MaterialTheme.colorScheme.onSecondary else TextPrimary,
                                             fontSize = 12.sp,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                         )
@@ -489,8 +489,8 @@ fun CreateTripScreen(
                     // Availability Notice
                     Surface(
                         color = CardElevated,
-                        shape = RoundedCornerShape(10.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.15f))
+                        shape = RoundedCornerShape(0.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, TextPrimary.copy(alpha = 0.15f))
                     ) {
                         Row(
                             modifier = Modifier
@@ -507,7 +507,7 @@ fun CreateTripScreen(
                             )
                             Text(
                                 text = "Items in laundry or marked unavailable will be safely excluded from recommendations.",
-                                color = Color.White.copy(alpha = 0.8f),
+                                color = TextPrimary.copy(alpha = 0.8f),
                                 fontSize = 11.sp
                             )
                         }
@@ -526,11 +526,11 @@ fun CreateTripScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = CoutureAmber)
                     ) {
                         if (state.isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.Black)
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onSecondary)
                             Spacer(Modifier.width(8.dp))
-                            Text("Gemini AI is styling your trip...", color = Color.Black, fontWeight = FontWeight.Bold)
+                            Text("Gemini AI is styling your trip...", color = MaterialTheme.colorScheme.onSecondary, fontWeight = FontWeight.Bold)
                         } else {
-                            Text("✨ Generate AI Packing List & Outfits", color = Color.Black, fontWeight = FontWeight.Bold)
+                            Text("✨ Generate AI Packing List & Outfits", color = MaterialTheme.colorScheme.onSecondary, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

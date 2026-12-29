@@ -164,7 +164,7 @@ class ShoppingRepositoryImpl(
     ): String {
         val apiKey = apiKeyManager?.getEffectiveApiKey()?.trim().orEmpty()
         if (apiKey.isBlank()) {
-            return localChatResponse(question, wardrobe, profile, budget, currency, occasion, weather, focusCategory)
+            return localChatResponse(question, history, wardrobe, profile, budget, currency, occasion, weather, focusCategory)
         }
         return try {
             requestAiReply(question, history, wardrobe, profile, budget, currency, occasion, weather, focusCategory)
@@ -235,6 +235,7 @@ class ShoppingRepositoryImpl(
 
     private suspend fun localChatResponse(
         question: String,
+        history: List<ShoppingChatMessage>,
         wardrobe: List<ClothingItem>,
         profile: UserProfile?,
         budget: Double,
@@ -283,7 +284,9 @@ class ShoppingRepositoryImpl(
                 }
                 if (history.isNotEmpty()) {
                     appendLine("Recent chat:")
-                    history.takeLast(10).forEach { message -> appendLine("${if (message.isUser) "User" else "Assistant"}: ${message.text.take(1200)}") }
+                    history.takeLast(10).forEach { message ->
+                        appendLine("${if (message.isUser) "User" else "Assistant"}: ${message.text.take(1200)}")
+                    }
                 }
             }
             return GroqChatClient.generate(key, prompt)

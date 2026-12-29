@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.LockReset
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
@@ -143,6 +144,7 @@ class ProfileViewModel(
     val authenticationState = authenticationRepository.state
 
     val customApiKey: StateFlow<String?> = apiKeyManager.customApiKeyFlow
+    val geminiTextModel: StateFlow<com.example.data.local.GeminiTextModel> = apiKeyManager.geminiTextModelFlow
 
     private val _isTestingKey = MutableStateFlow(false)
     val isTestingKey: StateFlow<Boolean> = _isTestingKey.asStateFlow()
@@ -231,6 +233,10 @@ class ProfileViewModel(
         apiKeyManager.clearCustomApiKey()
         _testMessage.value = null
         _isTestSuccess.value = null
+    }
+
+    fun setGeminiTextModel(model: com.example.data.local.GeminiTextModel) {
+        apiKeyManager.setGeminiTextModel(model)
     }
 
     fun testApiKey(key: String) {
@@ -424,17 +430,15 @@ fun ProfileScreen(
     emailVerified: Boolean,
     onThemeModeChanged: (AppThemeMode) -> Unit,
     onNavigateBack: () -> Unit,
+    onNavigateToSettings: () -> Unit = {},
     onNavigateToColorAnalysis: () -> Unit,
     onNavigateToTrips: () -> Unit = {},
+    onNavigateToIkawnConfiguration: () -> Unit = {},
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
     val profileState by viewModel.profile.collectAsState()
     val authState by viewModel.authenticationState.collectAsState()
-    val customApiKey by viewModel.customApiKey.collectAsState()
-    val isTestingKey by viewModel.isTestingKey.collectAsState()
-    val testMessage by viewModel.testMessage.collectAsState()
-    val isTestSuccess by viewModel.isTestSuccess.collectAsState()
     val accountAction by viewModel.accountAction.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -454,13 +458,7 @@ fun ProfileScreen(
         profileImage = authenticatedUser?.photoUrl ?: authenticatedUser?.profile?.profileImage
     )
 
-    var showApiKeyDialog by remember { mutableStateOf(false) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
-    var showPasswordDialog by remember { mutableStateOf(false) }
-    var showDeleteAccountDialog by remember { mutableStateOf(false) }
-    var outfitNotificationsEnabled by remember(context) {
-        mutableStateOf(OutfitReminderScheduler.notificationsEnabled(context))
-    }
 
     // Avatar pickers
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -489,7 +487,7 @@ fun ProfileScreen(
     ) {
         WearWiseTopBar(
             title = "WEARWISE",
-            subtitle = "CURATOR PROFILE",
+            subtitle = "STYLE PROFILE",
             userAvatarRes = WearWiseDrawables.UserAvatar,
             showNotification = false
         )
@@ -565,10 +563,10 @@ fun ProfileScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .clickable { onNavigateToColorAnalysis() },
                 color = RoyalElectricViolet.copy(alpha = 0.15f),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(0.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, RoyalElectricViolet.copy(alpha = 0.5f))
             ) {
                 Row(
@@ -618,10 +616,10 @@ fun ProfileScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .clickable { onNavigateToTrips() },
                 color = CoutureAmber.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(0.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, CoutureAmber.copy(alpha = 0.4f))
             ) {
                 Row(
@@ -677,95 +675,14 @@ fun ProfileScreen(
             Spacer(modifier = Modifier.height(8.dp))
             WearWiseCard(modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    Text("Appearance", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text("Choose how WearWise looks on this device.", fontSize = 11.sp, color = TextSecondary)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    AppThemeMode.entries.forEach { mode ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onThemeModeChanged(mode) }
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = themeMode == mode,
-                                onClick = { onThemeModeChanged(mode) },
-                                colors = RadioButtonDefaults.colors(selectedColor = RoyalElectricViolet)
-                            )
-                            Column {
-                                Text(mode.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                                if (mode == AppThemeMode.SYSTEM) {
-                                    Text("Follow your device setting", fontSize = 10.sp, color = TextSecondary)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-            WearWiseCard(modifier = Modifier.fillMaxWidth()) {
-                val langManager = com.example.data.local.LocalLanguageManager.current
-                val currentLang by langManager?.currentLanguage?.collectAsState() ?: remember { mutableStateOf(com.example.data.local.AppLanguage.ENGLISH) }
-                Column {
-                    Text("Language / ቋንቋ", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text("Choose your preferred language.", fontSize = 11.sp, color = TextSecondary)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    com.example.data.local.AppLanguage.entries.forEach { lang ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { langManager?.setLanguage(lang) }
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = currentLang == lang,
-                                onClick = { langManager?.setLanguage(lang) },
-                                colors = RadioButtonDefaults.colors(selectedColor = RoyalElectricViolet)
-                            )
-                            Column {
-                                Text(lang.nativeName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-            WearWiseCard(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    Text("Account Settings", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Notifications, null, tint = CoutureAmber, modifier = Modifier.size(19.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text("Outfit reminders", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Scheduled planner notifications", color = TextSecondary, fontSize = 10.sp)
-                            }
-                        }
-                        Switch(checked = outfitNotificationsEnabled, onCheckedChange = { enabled ->
-                            outfitNotificationsEnabled = enabled
-                            viewModel.setOutfitNotificationsEnabled(enabled)
-                        })
-                    }
-                    ProfileActionRow(Icons.Default.LockReset, "Change Password") {
-                        viewModel.clearAccountMessage()
-                        showPasswordDialog = true
-                    }
+                    ProfileActionRow(Icons.Default.Tune, "Appearance, AI & account settings", onClick = onNavigateToSettings)
                     ProfileActionRow(Icons.Default.Notifications, "Notification Settings") {
-                        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                        context.startActivity(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        )
                     }
-                    ProfileActionRow(Icons.Default.Security, "Privacy & Security") {
-                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")))
-                    }
-                    ProfileActionRow(Icons.Default.Delete, "Delete Account", danger = true) { showDeleteAccountDialog = true }
+                    ProfileActionRow(Icons.Default.Key, "iKawn Service Details", onClick = onNavigateToIkawnConfiguration)
                 }
             }
 
@@ -801,10 +718,10 @@ fun ProfileScreen(
                         Button(
                             onClick = { cameraLauncher.launch(null) },
                             colors = ButtonDefaults.buttonColors(containerColor = CardElevated),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(0.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                                .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                         ) {
                             Icon(Icons.Default.CameraAlt, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -820,104 +737,14 @@ fun ProfileScreen(
                                 )
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = CardElevated),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(0.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                                .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                         ) {
                             Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = CoutureAmber, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Gallery", fontSize = 12.sp, color = CoutureAmber)
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Custom Gemini API Key Card
-            Text("GEMINI AI ENGINE & API KEYS", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = RoyalElectricViolet)
-            Spacer(modifier = Modifier.height(8.dp))
-
-            WearWiseCard(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Key, contentDescription = null, tint = RoyalElectricViolet, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Gemini API Key", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        }
-
-                        val hasCustom = !customApiKey.isNullOrEmpty()
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (hasCustom) Color(0x3310B981) else Color(0x336366F1))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = if (hasCustom) "CUSTOM KEY ACTIVE" else "STUDIO DEFAULT",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (hasCustom) CoutureEmerald else RoyalElectricViolet
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = if (!customApiKey.isNullOrEmpty()) {
-                            "Custom key active (ends in ...${customApiKey?.takeLast(4)}). Gemini requests are subject to your project's API limits."
-                        } else {
-                            "Connect a Gemini API key to enable AI features. Usage and image generation are subject to Google's project quotas."
-                        },
-                        fontSize = 11.sp,
-                        color = TextSecondary,
-                        lineHeight = 16.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                viewModel.resetTestState()
-                                showApiKeyDialog = true
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = RoyalElectricViolet),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (customApiKey.isNullOrEmpty()) "Configure Key" else "Change Key",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-
-                        if (!customApiKey.isNullOrEmpty()) {
-                            Button(
-                                onClick = {
-                                    viewModel.clearCustomApiKey()
-                                    Toast.makeText(context, "Reverted to default AI key", Toast.LENGTH_SHORT).show()
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = CardElevated),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.border(1.dp, CardBorder, RoundedCornerShape(12.dp))
-                            ) {
-                                Text("Clear", fontSize = 12.sp, color = TextMuted)
-                            }
                         }
                     }
                 }
@@ -948,11 +775,11 @@ fun ProfileScreen(
                     Toast.makeText(context, "Personal style preferences cleared.", Toast.LENGTH_SHORT).show()
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = CardElevated),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(0.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
-                    .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+                    .border(1.dp, CardBorder, RoundedCornerShape(0.dp))
                     .testTag("reset_preferences_button")
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = null, tint = CoutureAmber, modifier = Modifier.size(16.dp))
@@ -966,11 +793,11 @@ fun ProfileScreen(
             Button(
                 onClick = onSignOut,
                 colors = ButtonDefaults.buttonColors(containerColor = DangerContainer),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(0.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
-                    .border(1.dp, DangerBorder, RoundedCornerShape(16.dp))
+                    .border(1.dp, DangerBorder, RoundedCornerShape(0.dp))
                     .testTag("sign_out_button")
             ) {
                 Text("Sign Out / Switch Identity", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CoutureRose)
@@ -978,157 +805,6 @@ fun ProfileScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
-    }
-
-    // Configure API Key Dialog
-    if (showApiKeyDialog) {
-        var inputKey by remember { mutableStateOf(customApiKey ?: "") }
-        var isPasswordVisible by remember { mutableStateOf(false) }
-
-        AlertDialog(
-            onDismissRequest = { showApiKeyDialog = false },
-            title = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Gemini API Key",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary
-                    )
-                    IconButton(onClick = { showApiKeyDialog = false }) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary)
-                    }
-                }
-            },
-            text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "Enter your Google Gemini API key. It is encrypted on this device; for production, route requests through a backend that stores the credential.",
-                        fontSize = 12.sp,
-                        color = TextSecondary,
-                        lineHeight = 16.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Selected model: ${GeminiClient.IMAGE_MODEL} (image editing). Test Connection checks the model and text endpoint without generating an image.",
-                        fontSize = 11.sp,
-                        color = TextSecondary,
-                        lineHeight = 15.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Key status: ${if (!customApiKey.isNullOrBlank()) "Saved on this device" else "Not saved"}" +
-                            " (${if (inputKey.isNotBlank()) "entered" else "not entered"})" +
-                            "  •  Connection: ${testMessage ?: "Not tested"}",
-                        fontSize = 11.sp,
-                        color = if (isTestSuccess == false) Color(0xFFF43F5E) else TextSecondary,
-                        lineHeight = 15.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Gemini image editing is not a dedicated garment try-on system and may alter clothing details. For more reliable garment transfer, use a dedicated service such as CatVTON.",
-                        fontSize = 11.sp,
-                        color = TextSecondary,
-                        lineHeight = 15.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    OutlinedTextField(
-                        value = inputKey,
-                        onValueChange = { inputKey = it },
-                        label = { Text("API Key (starts with AIzaSy...)") },
-                        singleLine = true,
-                        visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
-                                Icon(
-                                    imageVector = if (isPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = "Toggle visibility",
-                                    tint = TextSecondary
-                                )
-                            }
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = RoyalElectricViolet,
-                            unfocusedBorderColor = CardBorder,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Test Connection Button & Result
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Button(
-                            onClick = { viewModel.testApiKey(inputKey) },
-                            enabled = inputKey.isNotBlank() && !isTestingKey,
-                            colors = ButtonDefaults.buttonColors(containerColor = CardElevated),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.border(1.dp, CardBorder, RoundedCornerShape(10.dp))
-                        ) {
-                            if (isTestingKey) {
-                                CircularProgressIndicator(color = RoyalElectricViolet, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Testing...", fontSize = 11.sp, color = TextPrimary)
-                            } else {
-                                Text("Test Connection", fontSize = 11.sp, color = CoutureAmber)
-                            }
-                        }
-
-                        if (!testMessage.isNullOrEmpty()) {
-                            Text(
-                                text = testMessage ?: "",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isTestSuccess == true) CoutureEmerald else Color(0xFFF43F5E),
-                                modifier = Modifier.padding(start = 8.dp)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (inputKey.isNotBlank()) {
-                            viewModel.saveCustomApiKey(inputKey)
-                            Toast.makeText(context, "Gemini API key saved securely!", Toast.LENGTH_SHORT).show()
-                        } else {
-                            viewModel.clearCustomApiKey()
-                        }
-                        showApiKeyDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = RoyalElectricViolet),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Save Key", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                Button(
-                    onClick = { showApiKeyDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
-                ) {
-                    Text("Cancel", color = TextSecondary)
-                }
-            },
-            containerColor = DarkNavyBg,
-            tonalElevation = 8.dp
-        )
     }
 
     if (showEditProfileDialog) {
@@ -1182,66 +858,12 @@ fun ProfileScreen(
         )
     }
 
-    if (showPasswordDialog) {
-        var currentPassword by remember { mutableStateOf("") }
-        var newPassword by remember { mutableStateOf("") }
-        var confirmPassword by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showPasswordDialog = false; viewModel.clearAccountMessage() },
-            title = { Text("Change Password", color = TextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    PasswordEditField("Current password", currentPassword) { currentPassword = it }
-                    Spacer(Modifier.height(8.dp))
-                    PasswordEditField("New password", newPassword) { newPassword = it }
-                    Spacer(Modifier.height(8.dp))
-                    PasswordEditField("Confirm password", confirmPassword) { confirmPassword = it }
-                    if (accountAction.error != null) Text(accountAction.error.orEmpty(), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = !accountAction.isLoading, onClick = {
-                    viewModel.changePassword(currentPassword, newPassword, confirmPassword) {
-                        showPasswordDialog = false
-                    }
-                }) { Text(if (accountAction.isLoading) "Updating…" else "Update", color = RoyalElectricViolet) }
-            },
-            dismissButton = { TextButton(onClick = { showPasswordDialog = false; viewModel.clearAccountMessage() }) { Text("Cancel", color = TextSecondary) } },
-            containerColor = DarkNavyBg
-        )
-    }
-
-    if (showDeleteAccountDialog) {
-        var password by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showDeleteAccountDialog = false; viewModel.clearAccountMessage() },
-            title = { Text("Delete Account?", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    Text("This permanently deletes your WearWise account and its cloud data. Enter your password to confirm.", color = TextSecondary, fontSize = 13.sp)
-                    Spacer(Modifier.height(12.dp))
-                    PasswordEditField("Current password", password) { password = it }
-                    if (accountAction.error != null) Text(accountAction.error.orEmpty(), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = password.isNotBlank() && !accountAction.isLoading, onClick = {
-                    viewModel.deleteAccount(password) {
-                        showDeleteAccountDialog = false
-                        onSignOut()
-                    }
-                }) { Text(if (accountAction.isLoading) "Deleting…" else "Delete Account", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { showDeleteAccountDialog = false; viewModel.clearAccountMessage() }) { Text("Cancel", color = TextSecondary) } },
-            containerColor = DarkNavyBg
-        )
-    }
 }
 
 @Composable
 private fun ProfileActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, danger: Boolean = false, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 12.dp, horizontal = 4.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(0.dp)).clickable(onClick = onClick).padding(vertical = 12.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = null, tint = if (danger) MaterialTheme.colorScheme.error else CoutureAmber, modifier = Modifier.size(19.dp))

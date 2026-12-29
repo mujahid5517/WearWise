@@ -38,10 +38,12 @@ import com.example.presentation.home.HomeViewModel
 import com.example.presentation.feedback.FeedbackScreen
 import com.example.presentation.feedback.FeedbackViewModel
 import com.example.presentation.onboarding.OnboardingScreen
+import com.example.presentation.onboarding.WearWiseSplashScreen
 import com.example.presentation.planner.PlannerScreen
 import com.example.presentation.planner.PlannerViewModel
 import com.example.presentation.profile.ProfileScreen
 import com.example.presentation.profile.ProfileViewModel
+import com.example.presentation.settings.AccountSettingsScreen
 import com.example.presentation.shopping.AssistantFloatingButton
 import com.example.presentation.shopping.EmptyShopScreen
 import com.example.presentation.shopping.ShoppingWishlistScreen
@@ -61,6 +63,10 @@ import com.example.presentation.trips.TripsScreen
 import com.example.presentation.trips.TripsViewModel
 import com.example.presentation.community.CommunityScreen
 import com.example.presentation.community.CommunityViewModel
+import com.example.presentation.ikawn.IkawnConfigurationScreen
+import com.example.presentation.ikawn.IkawnConfigurationViewModel
+import com.example.presentation.ikawn.IkawnCredentialsViewModel
+import com.example.data.local.IkawnConfigurationStore
 import com.example.ui.theme.DarkNavyBg
 
 sealed class Screen(val route: String) {
@@ -73,6 +79,7 @@ sealed class Screen(val route: String) {
     data object Avatar : Screen("avatar")
     data object Planner : Screen("planner")
     data object Profile : Screen("profile")
+    data object AccountSettings : Screen("account_settings")
     data object Shopping : Screen("shopping")
     data object AssistantChat : Screen("assistant_chat")
     data object ColorAnalysis : Screen("color_analysis")
@@ -83,6 +90,7 @@ sealed class Screen(val route: String) {
     }
     data object Feedback : Screen("feedback")
     data object Community : Screen("community")
+    data object IkawnConfiguration : Screen("ikawn_configuration")
 }
 
 internal fun shouldShowAssistantButton(currentRoute: String): Boolean =
@@ -92,16 +100,16 @@ internal fun shouldShowAssistantButton(currentRoute: String): Boolean =
         Screen.SignIn.route,
         Screen.Onboarding.route,
         Screen.AssistantChat.route,
-        Screen.Community.route
+        Screen.Community.route,
+        Screen.IkawnConfiguration.route,
+        Screen.AccountSettings.route
     )
 
 @Composable
 fun WearWiseApp(container: AppContainer) {
     val authenticationState by container.authentication.state.collectAsState()
     if (!authenticationState.isReady) {
-        Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-            CircularProgressIndicator(color = androidx.compose.material3.MaterialTheme.colorScheme.primary)
-        }
+        WearWiseSplashScreen()
         return
     }
     key("${authenticationState.user?.uid ?: "signed-out"}:${authenticationState.profileSyncStatus}") {
@@ -160,7 +168,6 @@ private fun WearWiseNavigationGraph(
         Screen.Closet.route,
         Screen.Avatar.route,
         Screen.Planner.route,
-        Screen.Shopping.route,
         Screen.Profile.route
     )
     val shouldShowBottomBar = currentRoute in mainDestinations
@@ -213,21 +220,14 @@ private fun WearWiseNavigationGraph(
         }
     }
     val shoppingViewModel = remember(viewModelStore) {
-        ShoppingViewModel(
-            container.shoppingRepository,
-            container.manageWardrobeUseCase,
-            container.userProfileUseCase,
-            container.getWeatherUseCase,
-            container.outfitFeedbackRepository,
-            container.apiKeyManager
-        ).also { viewModelStore.put("shopping", it) }
         viewModelStore.getOrCreate("shopping") {
             ShoppingViewModel(
                 container.shoppingRepository,
                 container.manageWardrobeUseCase,
                 container.userProfileUseCase,
                 container.getWeatherUseCase,
-                container.outfitFeedbackRepository
+                container.outfitFeedbackRepository,
+                container.apiKeyManager
             )
         }
     }
@@ -349,7 +349,16 @@ private fun WearWiseNavigationGraph(
                         onNavigateToPlanner = { navController.navigate(Screen.Planner.route) },
                         onNavigateToProfile = { navController.navigate(Screen.Profile.route) },
                         onNavigateToFeedback = { navController.navigate(Screen.Feedback.route) },
-                        onNavigateToCommunity = { navController.navigate(Screen.Community.route) }
+                        onNavigateToCommunity = { navController.navigate(Screen.Community.route) },
+                        onNavigateToShopping = { navController.navigate(Screen.Shopping.route) },
+                        onNavigateToAssistant = {
+                            navController.navigate(Screen.AssistantChat.route) { launchSingleTop = true }
+                        },
+                        onNavigateToTrips = { navController.navigate(Screen.Trips.route) },
+                        onTryOnOutfit = { outfit ->
+                            tryOnViewModel.applyOutfit(outfit)
+                            navController.navigate(Screen.Avatar.route)
+                        }
                     )
                 }
 
@@ -391,8 +400,33 @@ private fun WearWiseNavigationGraph(
                         emailVerified = authenticatedUser?.emailVerified == true,
                         onThemeModeChanged = container.themePreferences::setThemeMode,
                         onNavigateBack = { navController.popBackStack() },
+                        onNavigateToSettings = { navController.navigate(Screen.AccountSettings.route) },
                         onNavigateToColorAnalysis = { navController.navigate(Screen.ColorAnalysis.route) },
                         onNavigateToTrips = { navController.navigate(Screen.Trips.route) },
+                        onNavigateToIkawnConfiguration = {
+                            navController.navigate(Screen.IkawnConfiguration.route)
+                        },
+                        onSignOut = {
+                            container.authentication.signOut()
+                            navController.navigate(Screen.SignIn.route) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+                composable(Screen.AccountSettings.route) {
+                    AccountSettingsScreen(
+                        viewModel = profileViewModel,
+                        themePreferences = container.themePreferences,
+                        ikawnConfigurationStore = container.ikawnConfigurationStore,
+                        ikawnCredentialsViewModel = remember(viewModelStore) {
+                            viewModelStore.getOrCreate("ikawn-credentials") {
+                                IkawnCredentialsViewModel(container.ikawnCredentialClient)
+                            }
+                        },
+                        themeMode = themeMode,
+                        onThemeModeChanged = container.themePreferences::setThemeMode,
+                        onNavigateBack = { navController.popBackStack() },
                         onSignOut = {
                             container.authentication.signOut()
                             navController.navigate(Screen.SignIn.route) {
@@ -478,6 +512,19 @@ private fun WearWiseNavigationGraph(
                 composable(Screen.Community.route) {
                     CommunityScreen(
                         viewModel = communityViewModel,
+                        onNavigateBack = { navController.popBackStack() }
+                    )
+                }
+                composable(Screen.IkawnConfiguration.route) {
+                    IkawnConfigurationScreen(
+                        viewModel = remember(viewModelStore) {
+                            viewModelStore.getOrCreate("ikawn-configuration") {
+                                    IkawnConfigurationViewModel(
+                                        container.ikawnCredentialClient,
+                                        container.ikawnConfigurationStore
+                                    )
+                            }
+                        },
                         onNavigateBack = { navController.popBackStack() }
                     )
                 }
