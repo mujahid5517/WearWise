@@ -13,8 +13,9 @@ import com.example.data.repository.UserRepositoryImpl
 import com.example.data.repository.OutfitRepositoryImpl
 import com.example.data.repository.OutfitFeedbackRepositoryImpl
 import com.example.data.media.TryOnFileStore
-import com.example.data.remote.tryon.GeminiVirtualTryOnProvider
 import com.example.data.remote.tryon.IkawnVirtualTryOnProvider
+import com.example.data.remote.tryon.IkawnLiveTryOnProvider
+import com.example.data.remote.tryon.LiveTryOnRepository
 import com.example.data.remote.community.SupabaseCommunityPhotoStore
 import com.example.data.remote.IkawnCredentialClient
 import com.example.data.remote.tryon.TryOnCloudStore
@@ -72,6 +73,7 @@ class AppContainer(context: Context) {
     val assistantButtonPreferences = AssistantButtonPreferences(context)
     val ikawnConfigurationStore = IkawnConfigurationStore(context)
     val ikawnCredentialClient = IkawnCredentialClient(auth, ikawnConfigurationStore)
+    val liveTryOnRepository: LiveTryOnRepository = IkawnLiveTryOnProvider(appContext, ikawnCredentialClient)
 
     // Connectivity + Sync infrastructure
     val connectivityMonitor = ConnectivityMonitor(context)
@@ -111,13 +113,12 @@ class AppContainer(context: Context) {
     val tryOnImageProvider = IkawnVirtualTryOnProvider(ikawnCredentialClient)
     val tryOnCloudStore = TryOnCloudStore(auth, firestore)
     val tryOnRepository: TryOnRepository = TryOnRepositoryImpl(
-        context,
-        database,
-        apiKeyManager,
-        syncManager,
-        tryOnFileStore,
-        tryOnImageProvider,
-        tryOnCloudStore
+        context = context,
+        database = database,
+        syncManager = syncManager,
+        imageProvider = tryOnImageProvider,
+        fileStore = tryOnFileStore,
+        cloudStore = tryOnCloudStore
     )
     val tripRepository: TripRepository = TripRepositoryImpl(database.tripDao(), apiKeyManager, weatherRepository)
 

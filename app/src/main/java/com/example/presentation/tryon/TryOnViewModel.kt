@@ -242,7 +242,11 @@ class TryOnViewModel(
         if (_isGenerating.value) return
         generateJob = viewModelScope.launch {
             _isGenerating.value = true
-            _statusMessage.value = "Synthesizing AI virtual try-on..."
+            _statusMessage.value = if (_garments.value.size > 1) {
+                "Preparing your outfit with iKawn..."
+            } else {
+                "Preparing your iKawn photo try-on..."
+            }
             _errorMessage.value = null
             try {
                 val preview = executeTryOnUseCase.execute(
