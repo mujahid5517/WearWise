@@ -1,46 +1,43 @@
 package com.example.data.remote.tryon
 
 import com.example.domain.model.SelectedTryOnGarment
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TryOnPromptBuilderTest {
     @Test
-    fun promptNamesEverySelectedWardrobeItemAndPreservesPersonalIdentity() {
-        val prompt = TryOnPromptBuilder.buildPrompt(
-            garments = listOf(
-                SelectedTryOnGarment("top:t-shirt", "Blue Tee", "Tops"),
-                SelectedTryOnGarment("bottom:jeans", "Dark Jeans", "Bottoms"),
-                SelectedTryOnGarment("shoe:sneakers", "White Sneakers", "Shoes")
-            ),
-            fitType = "Relaxed",
-            pose = "Natural Stance",
-            lighting = "Warm Daylight",
-            background = "Outdoor"
+    fun outfitEditingPromptPreservesIdentityAndDescribesEveryGarmentZone() {
+        val garments = listOf(
+            SelectedTryOnGarment("top:t-shirt", "Blue Tee", "Tops"),
+            SelectedTryOnGarment("bottom:jeans", "Dark Jeans", "Bottoms"),
+            SelectedTryOnGarment("outerwear:coat", "Wool Coat", "Outerwear"),
+            SelectedTryOnGarment("shoe:sneakers", "White Sneakers", "Shoes"),
+            SelectedTryOnGarment("accessory:bag", "Leather Bag", "Accessories")
         )
+        val prompt = TryOnPromptBuilder.buildCompleteOutfitPrompt(garments, "Relaxed")
 
-        assertTrue(prompt.contains("Blue Tee"))
-        assertTrue(prompt.contains("Dark Jeans"))
-        assertTrue(prompt.contains("White Sneakers"))
-        assertTrue(prompt.contains("preserve that person's identity"))
-        assertTrue(prompt.contains("do not replace, omit, combine, or invent garments"))
-        assertTrue(prompt.contains("Background: Outdoor"))
+        assertTrue(prompt.contains("upper body"))
+        assertTrue(prompt.contains("lower body"))
+        assertTrue(prompt.contains("outer layer"))
+        assertTrue(prompt.contains("feet"))
+        assertTrue(prompt.contains("the item's natural placement"))
+        assertTrue(prompt.contains("identity, face, skin tone"))
+        assertTrue(prompt.length <= 500)
     }
 
     @Test
-    fun promptAppliesPresentationAndBodyShapeToGenericModelOnly() {
-        val prompt = TryOnPromptBuilder.buildPrompt(
-            garments = listOf(SelectedTryOnGarment("top:shirt", "White Shirt", "Tops")),
-            fitType = "Tailored",
-            pose = "Confident Stance",
-            lighting = "Studio Softbox",
-            modelPresentation = "Male",
-            bodyShape = "Athletic",
-            background = "Street"
-        )
+    fun singleGarmentUsesDocumentedPhotoCategoryAndCompositionLayersInOrder() {
+        val shoes = SelectedTryOnGarment("shoe:sneakers", "Sneakers", "Shoes")
+        val jacket = SelectedTryOnGarment("outerwear:jacket", "Jacket", "Outerwear")
+        val bottom = SelectedTryOnGarment("bottom:jeans", "Jeans", "Bottoms")
+        val top = SelectedTryOnGarment("top:shirt", "Shirt", "Tops")
 
-        assertTrue(prompt.contains("generate a new Male-presenting human model with Athletic body shape"))
-        assertTrue(prompt.contains("For personal-photo mode, preserve"))
-        assertTrue(prompt.contains("Background: Street"))
+        assertEquals("footwear", TryOnPromptBuilder.photoCategory(shoes))
+        assertEquals(
+            listOf(bottom, top, jacket, shoes),
+            listOf(shoes, jacket, top, bottom).sortedBy(TryOnPromptBuilder::compositionOrder)
+        )
+        assertTrue(TryOnPromptBuilder.buildSingleGarmentPrompt(shoes, "Relaxed").contains("person's feet"))
     }
 }

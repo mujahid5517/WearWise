@@ -4,15 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import com.example.data.local.ApiKeyManager
 import com.example.data.local.AppDatabase
 import com.example.data.local.entity.TryOnPreviewEntity
 import com.example.data.mapper.toDomain
 import com.example.data.media.EncodedTryOnImage
 import com.example.data.media.TryOnFileStore
-import com.example.data.remote.tryon.GeminiVirtualTryOnProvider
 import com.example.data.remote.tryon.TryOnCloudStore
-import com.example.data.remote.tryon.TryOnPromptBuilder
 import com.example.data.remote.tryon.VirtualTryOnImageProvider
 import com.example.data.remote.tryon.VirtualTryOnRequest
 import com.example.data.remote.tryon.TryOnImageValidator
@@ -32,10 +29,9 @@ import kotlinx.coroutines.withContext
 class TryOnRepositoryImpl(
     private val context: Context,
     private val database: AppDatabase,
-    private val apiKeyManager: ApiKeyManager,
     private val syncManager: SyncManager,
+    private val imageProvider: VirtualTryOnImageProvider,
     private val fileStore: TryOnFileStore = TryOnFileStore(context),
-    private val imageProvider: VirtualTryOnImageProvider = GeminiVirtualTryOnProvider(),
     private val cloudStore: TryOnCloudStore? = null
 ) : TryOnRepository {
 
@@ -73,12 +69,12 @@ class TryOnRepositoryImpl(
         val bitmap = imageProvider.generateTryOn(
             VirtualTryOnRequest(
                 personImage = modelImage,
+                outfitReferenceImage = modelImage,
                 garmentImages = encodedGarments,
                 garments = garments,
                 fitType = "Catalog",
                 pose = "Full-body standing",
                 lighting = "Soft studio",
-                apiKey = apiKeyManager.getEffectiveApiKey()
             )
         )
         val baos = java.io.ByteArrayOutputStream()
@@ -176,7 +172,6 @@ class TryOnRepositoryImpl(
         bodyShape: String,
         background: String
     ): TryOnPreview = withContext(Dispatchers.IO) {
-        val apiKey = apiKeyManager.getCustomApiKey().orEmpty()
         if (userPhotoUri.isBlank() && modelImageRes == null) {
             throw TryOnGenerationException.InvalidImage("Choose an AI model or add a personal photo before generating.")
         }
@@ -196,33 +191,41 @@ class TryOnRepositoryImpl(
         val clothingImages = garments.map { garment ->
             encodeGarment(garment)
         }
+        val outfitReferenceImage = if (garments.size > 1) {
+            fileStore.encodeDrawable(context, WearWiseDrawables.TryOnModel)
+                ?: throw TryOnGenerationException.InvalidImage(
+                    "The studio reference image could not be loaded for outfit preparation."
+                )
+        } else {
+            null
+        }
         val garmentsText = garments.joinToString("; ") { "${it.category}: ${it.name}" }
         val bitmap = imageProvider.generateTryOn(
             VirtualTryOnRequest(
                 personImage = personImage,
+                outfitReferenceImage = outfitReferenceImage,
                 garmentImages = clothingImages,
                 garments = garments,
                 fitType = fitType,
                 pose = pose,
                 lighting = lighting,
-                apiKey = apiKey,
                 modelPresentation = modelPresentation,
                 bodyShape = bodyShape,
                 background = background
             )
         )
         if (!TryOnImageValidator.validate(bitmap)) {
-            throw TryOnGenerationException.NoImageReturned("Gemini returned an invalid image.")
+            throw TryOnGenerationException.NoImageReturned("iKawn returned an invalid image.")
         }
         val baos = java.io.ByteArrayOutputStream()
         check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, baos)) {
-            "Could not encode Gemini's generated image."
+            "Could not encode iKawn's generated image."
         }
         val bytes = baos.toByteArray()
-        check(bytes.isNotEmpty()) { "Gemini's generated image was empty." }
+        check(bytes.isNotEmpty()) { "iKawn's generated image was empty." }
 
         val generatedPath = fileStore.persistGeneratedBytes(bytes)
-            .getOrElse { throw IllegalStateException("Could not save Gemini's generated image.", it) }
+            .getOrElse { throw IllegalStateException("Could not save iKawn's generated image.", it) }
         val personReference = userPhotoUri.ifBlank {
             "android.resource://${context.packageName}/$modelImageRes"
         }

@@ -12,7 +12,6 @@ import android.os.Build
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -143,23 +142,18 @@ class TryOnFileStore(private val context: Context) {
 
     fun encodeForApi(pathOrUri: String): EncodedTryOnImage? {
         val bitmap = decodeBitmapForApi(pathOrUri) ?: return null
-        val bytes = ByteArrayOutputStream().use { output ->
-            val encoded = bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
+        return try {
+            IkawnPhotoImageCodec.encode(bitmap)
+        } finally {
             bitmap.recycle()
-            if (!encoded) return null
-            output.toByteArray()
         }
-        if (bytes.isEmpty()) return null
-        return EncodedTryOnImage(
-            mimeType = "image/jpeg",
-            base64Data = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-        )
     }
 
     fun encodeDrawable(resId: Int): EncodedTryOnImage? = encodeDrawable(context, resId)
 
     fun encodeDrawable(context: Context, resId: Int): EncodedTryOnImage? {
         val drawable = ContextCompat.getDrawable(context, resId) ?: return null
+        val isBitmapDrawable = drawable is BitmapDrawable
         val bitmap = if (drawable is BitmapDrawable) {
             drawable.bitmap
         } else {
@@ -171,14 +165,11 @@ class TryOnFileStore(private val context: Context) {
                 drawable.draw(canvas)
             }
         }
-        val bytes = ByteArrayOutputStream().use { output ->
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)) return null
-            output.toByteArray()
+        return try {
+            IkawnPhotoImageCodec.encode(bitmap)
+        } finally {
+            if (!isBitmapDrawable) bitmap.recycle()
         }
-        return EncodedTryOnImage(
-            mimeType = "image/jpeg",
-            base64Data = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-        )
     }
 
     fun persistGeneratedBytes(bytes: ByteArray): Result<String> = runCatching {
@@ -205,7 +196,10 @@ class TryOnFileStore(private val context: Context) {
         if (options.outWidth <= 0 || options.outHeight <= 0) return null
         var sample = 1
         while (options.outWidth / sample > maxDimension || options.outHeight / sample > maxDimension) sample *= 2
-        val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 }
+        val decodeOptions = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
         val decoded = if (uri.scheme == "content" || uri.scheme == "file") {
             context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOptions) }
         } else BitmapFactory.decodeFile(pathOrUri, decodeOptions)

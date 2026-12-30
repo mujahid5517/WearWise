@@ -413,14 +413,14 @@ private fun LegacyTryOnScreen(
     if (showPrivacyDialog) {
         AlertDialog(
             onDismissRequest = { showPrivacyDialog = false },
-            title = { Text("Photos are sent to Gemini", fontWeight = FontWeight.Bold) },
+            title = { Text("Photos are sent to iKawn", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     (if (personSource == TryOnViewModel.PersonSource.PERSONAL_PHOTO) {
-                        "Your selected personal photo and clothing images will be sent to Google Gemini to generate this image. Your personal photo will not be sent unless you confirm below."
+                        "Your selected photo and garment images are sent to iKawn to generate this fitting. Your iKawn key stays on WearWise's secure backend."
                     } else {
-                        "The bundled studio-model reference and selected clothing images will be sent to Google Gemini to generate a new model image. No personal photo is included."
-                    }) + " Your photo is kept locally in WearWise; generated results and their associated reference can be deleted from History."
+                        "The studio-model reference and selected garment images are sent to iKawn to generate this fitting. No personal photo is included; your iKawn key stays on WearWise's secure backend."
+                    }) + " Generated results are saved in WearWise History."
                 )
             },
             confirmButton = {

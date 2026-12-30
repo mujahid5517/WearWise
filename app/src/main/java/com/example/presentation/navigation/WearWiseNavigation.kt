@@ -51,6 +51,7 @@ import com.example.presentation.shopping.ShoppingScreen
 import com.example.presentation.shopping.ShoppingViewModel
 import com.example.presentation.tryon.TryOnScreen
 import com.example.presentation.tryon.TryOnViewModel
+import com.example.presentation.tryon.LiveTryOnViewModel
 import com.example.presentation.wardrobe.WardrobeScreen
 import com.example.presentation.wardrobe.WardrobeViewModel
 import com.example.presentation.coloranalysis.ColorAnalysisScreen
@@ -201,6 +202,9 @@ private fun WearWiseNavigationGraph(
                 container.outfitRepository
             )
         }
+    }
+    val liveTryOnViewModel = remember(viewModelStore) {
+        viewModelStore.getOrCreate("live-try-on") { LiveTryOnViewModel(container.liveTryOnRepository) }
     }
     val plannerViewModel = remember(viewModelStore) {
         viewModelStore.getOrCreate("planner") {
@@ -376,6 +380,7 @@ private fun WearWiseNavigationGraph(
                 composable(Screen.Avatar.route) {
                     TryOnScreen(
                         viewModel = tryOnViewModel,
+                        liveViewModel = liveTryOnViewModel,
                         isOnline = isOnline,
                         onNavigateToProfile = { navController.navigate(Screen.Profile.route) }
                     )

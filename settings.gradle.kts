@@ -19,6 +19,11 @@ dependencyResolutionManagement {
   repositories {
     google()
     mavenCentral()
+    // LiveKit 2.25.3's documented Android dependency is published on JitPack.
+    maven {
+      url = uri("https://jitpack.io")
+      content { includeGroup("com.github.davidliu") }
+    }
   }
 }
 

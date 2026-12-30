@@ -56,7 +56,7 @@ android {
 
   defaultConfig {
     applicationId = "com.aistudio.wearwise.kxmpzq.githubpreview"
-    minSdk = 24
+    minSdk = 26 // Required by the official iKawn Mirror Android SDK.
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
@@ -101,8 +101,8 @@ android {
   }
   compileOptions {
     isCoreLibraryDesugaringEnabled = true
-    sourceCompatibility = JavaVersion.VERSION_11
-    targetCompatibility = JavaVersion.VERSION_11
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
   }
   buildFeatures {
     compose = true
@@ -134,6 +134,10 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.E
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
+  // Official iKawn Mirror for Android 1.0.0 (SHA-256 verified from iKawn's release manifest).
+  implementation(files("libs/mirror-android-1.0.0.aar"))
+  implementation("io.livekit:livekit-android:2.25.3")
+  implementation("com.squareup.okhttp3:okhttp:4.12.0")
   coreLibraryDesugaring(libs.desugar.jdk.libs)
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))

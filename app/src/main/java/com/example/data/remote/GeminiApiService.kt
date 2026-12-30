@@ -96,8 +96,7 @@ data class GeminiInteractionRequest(
     val input: List<GeminiInteractionInput>,
     val store: Boolean = false,
     @param:Json(name = "system_instruction") val systemInstruction: String? = null,
-    @param:Json(name = "generation_config") val generationConfig: GeminiInteractionGenerationConfig? = null,
-    @param:Json(name = "response_format") val responseFormat: GeminiImageResponseFormat? = null
+    @param:Json(name = "generation_config") val generationConfig: GeminiInteractionGenerationConfig? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -114,19 +113,10 @@ data class GeminiInteractionGenerationConfig(
 )
 
 @JsonClass(generateAdapter = true)
-data class GeminiImageResponseFormat(
-    val type: String = "image",
-    @param:Json(name = "mime_type") val mimeType: String = "image/jpeg",
-    @param:Json(name = "aspect_ratio") val aspectRatio: String = "3:4",
-    @param:Json(name = "image_size") val imageSize: String = "1K"
-)
-
-@JsonClass(generateAdapter = true)
 data class GeminiInteractionResponse(
     val status: String? = null,
     val steps: List<GeminiInteractionStep>? = null,
-    @param:Json(name = "output_text") val outputText: String? = null,
-    @param:Json(name = "output_image") val outputImage: GeminiInteractionContent? = null
+    @param:Json(name = "output_text") val outputText: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -348,78 +338,6 @@ object GeminiClient {
         return GeminiGenerateContentResponse(
             candidates = listOf(GeminiCandidate(content = GeminiContent(allParts)))
         )
-    }
-
-    suspend fun generateTryOnImage(
-        apiKey: String,
-        prompt: String,
-        personMimeType: String,
-        personBase64: String,
-        garmentImages: List<GeminiInlineData>
-    ): Pair<String, ByteArray> {
-        require(apiKey.isNotBlank()) { "Add a Gemini API key in Profile before generating a try-on." }
-        require(garmentImages.isNotEmpty()) { "Select at least one garment image." }
-        require(garmentImages.size <= 13) {
-            "Gemini supports up to 14 reference images for this model; this includes your person photo."
-        }
-        require(personBase64.isNotBlank() && personMimeType.startsWith("image/")) {
-            "The person reference must be a valid image."
-        }
-        require(garmentImages.all { it.data.isNotBlank() && it.mimeType.startsWith("image/") }) {
-            "Every selected garment must have a valid image."
-        }
-
-        val response = apiService.createInteraction(
-            apiKey.trim(),
-            buildTryOnRequest(prompt, personMimeType, personBase64, garmentImages)
-        )
-        return parseGeneratedImage(response)
-    }
-
-    internal fun buildTryOnRequest(
-        prompt: String,
-        personMimeType: String,
-        personBase64: String,
-        garmentImages: List<GeminiInlineData>
-    ): GeminiInteractionRequest {
-        require(garmentImages.isNotEmpty()) { "Select at least one garment image." }
-        require(garmentImages.size <= 13) {
-            "Gemini supports up to 14 reference images for this model; this includes your person photo."
-        }
-        val inputs = buildList {
-            add(GeminiInteractionInput(type = "text", text = prompt))
-            add(GeminiInteractionInput(type = "image", data = personBase64, mimeType = personMimeType))
-            garmentImages.forEach { image ->
-                add(GeminiInteractionInput(type = "image", data = image.data, mimeType = image.mimeType))
-            }
-        }
-        return GeminiInteractionRequest(
-            model = IMAGE_MODEL,
-            input = inputs,
-            responseFormat = GeminiImageResponseFormat()
-        )
-    }
-
-    internal fun parseGeneratedImage(response: GeminiInteractionResponse): Pair<String, ByteArray> {
-        val image = response.outputImage
-            ?: response.steps.orEmpty()
-                .flatMap { it.content.orEmpty() }
-                .lastOrNull { it.type == "image" || it.mimeType?.startsWith("image/") == true }
-            ?: throw IllegalStateException("Gemini completed without returning an image.")
-        val mimeType = image.mimeType?.lowercase()
-            ?: throw IllegalStateException("Gemini image response did not include a MIME type.")
-        require(mimeType == "image/jpeg" || mimeType == "image/png") {
-            "Gemini returned an unsupported image MIME type: $mimeType."
-        }
-        val imageData = image.data?.takeIf(String::isNotBlank)
-            ?: throw IllegalStateException("Gemini image response did not contain image data.")
-        val bytes = try {
-            java.util.Base64.getMimeDecoder().decode(imageData)
-        } catch (error: IllegalArgumentException) {
-            throw IllegalStateException("Gemini returned invalid base64 image data.", error)
-        }
-        require(bytes.isNotEmpty()) { "Gemini returned an empty image." }
-        return mimeType to bytes
     }
 
     fun describeHttpError(error: HttpException, operation: String): String {
