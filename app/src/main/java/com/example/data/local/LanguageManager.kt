@@ -8,8 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class AppLanguage(val code: String, val nativeName: String) {
     ENGLISH("en", "English"),
-    SPANISH("es", "Español"),
-    FRENCH("fr", "Français"),
+    OROMO("or", "Afaan Oromo"),
     AMHARIC("am", "አማርኛ")
 }
 
@@ -52,23 +51,14 @@ class LanguageManager(context: Context) {
         private const val KEY_LANGUAGE = "lang"
 
         private val translations = mapOf(
-            AppLanguage.SPANISH to mapOf(
-                "app_subtitle" to "MODA CON IA",
-                "nav_outfits" to "Conjuntos",
-                "nav_closet" to "Armario",
-                "nav_avatar" to "Avatar",
-                "nav_planner" to "Planificador",
-                "nav_shop" to "Tienda",
-                "nav_profile" to "Perfil"
-            ),
-            AppLanguage.FRENCH to mapOf(
-                "app_subtitle" to "MODE IA",
-                "nav_outfits" to "Tenues",
-                "nav_closet" to "Garde-robe",
-                "nav_avatar" to "Avatar",
-                "nav_planner" to "Planning",
-                "nav_shop" to "Boutique",
-                "nav_profile" to "Profil"
+            AppLanguage.OROMO to mapOf(
+                "app_subtitle" to "UACCUMAA AI",
+                "nav_outfits" to "Uffata",
+                "nav_closet" to "Sanduqa Uffataa",
+                "nav_avatar" to "Avataarii",
+                "nav_planner" to "Karoora",
+                "nav_shop" to "Gabaa",
+                "nav_profile" to "Profaayilii"
             ),
             AppLanguage.AMHARIC to mapOf(
                 "app_subtitle" to "አውቶሜትድ የውበት ጥበብ",

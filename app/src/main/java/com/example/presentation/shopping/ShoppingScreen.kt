@@ -948,19 +948,8 @@ private fun ShoppingHero(onOpenAssistant: () -> Unit) {
             .border(1.dp, RoyalElectricViolet.copy(alpha = 0.35f), RoundedCornerShape(0.dp))
             .padding(20.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CoutureAmber, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("YOUR PERSONAL STYLE EDIT", color = CoutureAmber, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-            }
-            Text("Find Your\nPerfect Style", color = TextPrimary, fontSize = 27.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "Thoughtful wardrobe-gap ideas, grounded in what you already own.",
-                color = TextSecondary,
-                fontSize = 13.sp,
-                lineHeight = 19.sp
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Find Your Style", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Button(
                 onClick = onOpenAssistant,
                 shape = RoundedCornerShape(0.dp),
@@ -968,9 +957,8 @@ private fun ShoppingHero(onOpenAssistant: () -> Unit) {
             ) {
                 Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(7.dp))
-                Text("Ask your style assistant")
+                Text("Ask style assistant")
             }
-            Text("Saved ideas only · no live store catalog connected", color = TextMuted, fontSize = 10.sp)
         }
     }
 }
@@ -1467,3 +1455,10 @@ private fun SurfaceInputBar(
         }
     }
 }
+
+internal data class ShoppingExpenseSummary(
+    val purchasedItemCount: Int = 0
+)
+
+internal fun summarizePurchases(items: List<ShoppingItem>): ShoppingExpenseSummary =
+    ShoppingExpenseSummary(purchasedItemCount = items.sumOf { it.quantity.coerceAtLeast(1) })
