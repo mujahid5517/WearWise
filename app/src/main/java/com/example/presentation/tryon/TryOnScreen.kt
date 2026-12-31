@@ -203,12 +203,6 @@ private fun LegacyTryOnScreen(
                 fontWeight = FontWeight.ExtraBold,
                 color = TextPrimary
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Choose a try-on mode, select wardrobe items, then generate your look.",
-                fontSize = 12.sp,
-                color = TextSecondary
-            )
 
             if (!isOnline) {
                 Spacer(modifier = Modifier.height(10.dp))
@@ -444,16 +438,14 @@ private fun PersonModeChoiceCard(
 ) {
     WearWiseCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Choose your try-on mode", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text("Choose try-on mode", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             ModeChoiceButton(
                 title = "Try On My Photo",
-                subtitle = "Use a gallery or camera photo of yourself.",
                 selected = personSource == TryOnViewModel.PersonSource.PERSONAL_PHOTO,
                 onClick = onUsePersonalPhoto
             )
             ModeChoiceButton(
                 title = "Try On AI Model",
-                subtitle = "Create a generated model look without a personal photo.",
                 selected = personSource == TryOnViewModel.PersonSource.MODEL,
                 onClick = onUseModel
             )
@@ -464,7 +456,6 @@ private fun PersonModeChoiceCard(
 @Composable
 private fun ModeChoiceButton(
     title: String,
-    subtitle: String,
     selected: Boolean,
     onClick: () -> Unit
 ) {
@@ -480,7 +471,6 @@ private fun ModeChoiceButton(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            Text(subtitle, fontSize = 11.sp, color = TextSecondary)
         }
         if (selected) {
             Text("SELECTED", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = CoutureEmerald)

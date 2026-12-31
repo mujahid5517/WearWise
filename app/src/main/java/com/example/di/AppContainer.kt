@@ -83,7 +83,6 @@ class AppContainer(context: Context) {
         CoroutineScope(Dispatchers.IO).launch {
             DatabaseSeeder.seedIfNeeded(database)
         }
-        // Start observing connectivity and processing the sync queue
         syncManager.start()
     }
 
