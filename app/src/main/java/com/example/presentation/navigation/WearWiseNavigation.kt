@@ -1,5 +1,10 @@
 package com.example.presentation.navigation
 
+import android.os.Build
+import android.os.SystemClock
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +14,21 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil.ImageLoader
+import coil.compose.AsyncImage
+import coil.decode.GifDecoder
+import coil.decode.ImageDecoderDecoder
+import coil.request.ImageRequest
+import coil.request.onAnimationEnd
+import coil.request.repeatCount
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -24,8 +44,10 @@ import androidx.navigation.navArgument
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.di.AppContainer
 import com.example.domain.repository.AuthenticatedUser
+import com.example.domain.repository.AuthenticationState
 import com.example.domain.repository.ProfileSyncStatus
 import com.example.presentation.authentication.FirebaseAccountScreen
 import com.example.presentation.authentication.AuthViewModel
@@ -38,7 +60,6 @@ import com.example.presentation.home.HomeViewModel
 import com.example.presentation.feedback.FeedbackScreen
 import com.example.presentation.feedback.FeedbackViewModel
 import com.example.presentation.onboarding.OnboardingScreen
-import com.example.presentation.onboarding.WearWiseSplashScreen
 import com.example.presentation.planner.PlannerScreen
 import com.example.presentation.planner.PlannerViewModel
 import com.example.presentation.profile.ProfileScreen
@@ -107,17 +128,126 @@ internal fun shouldShowAssistantButton(currentRoute: String): Boolean =
     )
 
 @Composable
-fun WearWiseApp(container: AppContainer) {
-    val authenticationState by container.authentication.state.collectAsState()
-    if (!authenticationState.isReady) {
-        WearWiseSplashScreen()
-        return
+fun WearWiseApp(container: AppContainer?) {
+    val splashState: SplashLaunchState = viewModel(factory = SplashLaunchState.Factory)
+    val playAnimation = remember { splashState.beginAnimation() }
+    val authenticationState: AuthenticationState? = if (container == null) {
+        null
+    } else {
+        val state by container.authentication.state.collectAsState()
+        state
     }
-    key("${authenticationState.user?.uid ?: "signed-out"}:${authenticationState.profileSyncStatus}") {
-        WearWiseNavigationGraph(
-            container = container,
-            authenticatedUser = authenticationState.user,
-            profileSyncStatus = authenticationState.profileSyncStatus
+    Crossfade(
+        targetState = splashState.completed,
+        animationSpec = tween(durationMillis = 180),
+        label = "launch_splash_crossfade"
+    ) { showDestination ->
+        if (!showDestination) {
+            WearWiseAnimatedSplashScreen(
+                authenticationReady = authenticationState?.isReady == true,
+                playAnimation = playAnimation,
+                startedAtElapsedRealtime = splashState.startedAtElapsedRealtime,
+                onFinished = splashState::complete
+            )
+        } else {
+            if (container != null && authenticationState != null) {
+                key("${authenticationState.user?.uid ?: "signed-out"}:${authenticationState.profileSyncStatus}") {
+                    WearWiseNavigationGraph(
+                        container = container,
+                        authenticatedUser = authenticationState.user,
+                        profileSyncStatus = authenticationState.profileSyncStatus
+                    )
+                }
+            }
+        }
+    }
+}
+
+public class SplashLaunchState public constructor() : ViewModel() {
+    private var started = false
+    var startedAtElapsedRealtime: Long = 0L
+        private set
+    var completed by mutableStateOf(false)
+        private set
+
+    fun beginAnimation(): Boolean {
+        if (started) return false
+        started = true
+        startedAtElapsedRealtime = SystemClock.elapsedRealtime()
+        return true
+    }
+
+    fun complete() {
+        if (!completed) completed = true
+    }
+
+    companion object {
+        val Factory: ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                if (modelClass.isAssignableFrom(SplashLaunchState::class.java)) {
+                    @Suppress("UNCHECKED_CAST")
+                    return SplashLaunchState() as T
+                }
+                throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+            }
+        }
+    }
+}
+
+@Composable
+private fun WearWiseAnimatedSplashScreen(
+    authenticationReady: Boolean,
+    playAnimation: Boolean,
+    startedAtElapsedRealtime: Long,
+    onFinished: () -> Unit
+) {
+    val context = LocalContext.current
+    var animationFinished by remember { mutableStateOf(!playAnimation) }
+    val imageLoader = androidx.compose.runtime.remember(context) {
+        ImageLoader.Builder(context)
+            .components {
+                if (Build.VERSION.SDK_INT >= 28) {
+                    add(ImageDecoderDecoder.Factory())
+                } else {
+                    add(GifDecoder.Factory())
+                }
+            }
+            .build()
+    }
+    val imageRequest = androidx.compose.runtime.remember(context) {
+        ImageRequest.Builder(context)
+            .data("file:///android_asset/wearwise_splash_full.gif")
+            .repeatCount(0)
+            .onAnimationEnd { animationFinished = true }
+            .crossfade(false)
+            .build()
+    }
+
+    LaunchedEffect(imageRequest, imageLoader, playAnimation) {
+        if (playAnimation) imageLoader.enqueue(imageRequest)
+    }
+    LaunchedEffect(playAnimation, startedAtElapsedRealtime) {
+        val elapsed = SystemClock.elapsedRealtime() - startedAtElapsedRealtime
+        val remaining = (4_000L - elapsed).coerceAtLeast(0L)
+        if (remaining > 0L) delay(remaining)
+        animationFinished = true
+    }
+    LaunchedEffect(authenticationReady, animationFinished) {
+        if (authenticationReady && animationFinished) onFinished()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF141118)),
+        contentAlignment = Alignment.Center
+    ) {
+        AsyncImage(
+            model = imageRequest,
+            imageLoader = imageLoader,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize()
         )
     }
 }

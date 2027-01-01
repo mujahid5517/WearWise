@@ -19,3 +19,9 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Splash state is created by the Compose ViewModel entry point on app launch.
+-keep class com.example.presentation.navigation.SplashLaunchState {
+    public <init>();
+    public *;
+}
