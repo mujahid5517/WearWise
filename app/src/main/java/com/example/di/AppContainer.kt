@@ -7,6 +7,8 @@ import com.example.data.local.AssistantButtonPreferences
 import com.example.data.local.LanguageManager
 import com.example.data.local.ThemePreferences
 import com.example.data.local.IkawnConfigurationStore
+import com.example.data.local.VirtualTryOnProviderStore
+import com.example.data.local.FashnOfflineModelManager
 import com.example.data.auth.FirebaseAuthenticationRepository
 import com.example.data.repository.DatabaseSeeder
 import com.example.data.repository.UserRepositoryImpl
@@ -14,10 +16,15 @@ import com.example.data.repository.OutfitRepositoryImpl
 import com.example.data.repository.OutfitFeedbackRepositoryImpl
 import com.example.data.media.TryOnFileStore
 import com.example.data.remote.tryon.IkawnVirtualTryOnProvider
+import com.example.data.remote.tryon.FashnVirtualTryOnProvider
+import com.example.data.remote.tryon.ManagedVirtualTryOnProvider
+import com.example.data.remote.tryon.FashnOfflineVirtualTryOnProvider
+import com.example.data.remote.tryon.UnavailableFashnOfflineInferenceRuntime
 import com.example.data.remote.tryon.IkawnLiveTryOnProvider
 import com.example.data.remote.tryon.LiveTryOnRepository
 import com.example.data.remote.community.SupabaseCommunityPhotoStore
 import com.example.data.remote.IkawnCredentialClient
+import com.example.data.remote.FashnCredentialClient
 import com.example.data.remote.tryon.TryOnCloudStore
 import com.example.data.remote.WardrobeCloudStore
 import com.example.data.remote.ShoppingCloudStore
@@ -72,7 +79,10 @@ class AppContainer(context: Context) {
     val themePreferences = ThemePreferences(context)
     val assistantButtonPreferences = AssistantButtonPreferences(context)
     val ikawnConfigurationStore = IkawnConfigurationStore(context)
+    val virtualTryOnProviderStore = VirtualTryOnProviderStore(context)
+    val fashnOfflineModelManager = FashnOfflineModelManager(appContext)
     val ikawnCredentialClient = IkawnCredentialClient(auth, ikawnConfigurationStore)
+    val fashnCredentialClient = FashnCredentialClient(auth)
     val liveTryOnRepository: LiveTryOnRepository = IkawnLiveTryOnProvider(appContext, ikawnCredentialClient)
 
     // Connectivity + Sync infrastructure
@@ -110,7 +120,23 @@ class AppContainer(context: Context) {
         apiKeyManager = apiKeyManager
     )
     val tryOnFileStore = TryOnFileStore(context)
-    val tryOnImageProvider = IkawnVirtualTryOnProvider(ikawnCredentialClient)
+    /** FASHN is the primary photo provider when the secure backend is configured.
+     *  Keep iKawn as the existing fallback for installations that have not configured Supabase.
+     */
+    val ikawnTryOnImageProvider = IkawnVirtualTryOnProvider(ikawnCredentialClient)
+    val fashnOnlineTryOnProvider = FashnVirtualTryOnProvider(fashnCredentialClient)
+    val fashnOfflineTryOnProvider = FashnOfflineVirtualTryOnProvider(
+        modelManager = fashnOfflineModelManager,
+        runtime = UnavailableFashnOfflineInferenceRuntime()
+    )
+    val tryOnImageProvider = ManagedVirtualTryOnProvider(
+        providerStore = virtualTryOnProviderStore,
+        fashnOnlineConfigured = { fashnCredentialClient.isBackendConfigured },
+        fashnOfflineModelManager = fashnOfflineModelManager,
+        fashnOnline = fashnOnlineTryOnProvider,
+        ikawnOnline = ikawnTryOnImageProvider,
+        fashnOffline = fashnOfflineTryOnProvider
+    )
     val tryOnCloudStore = TryOnCloudStore(auth, firestore)
     val tryOnRepository: TryOnRepository = TryOnRepositoryImpl(
         context = context,

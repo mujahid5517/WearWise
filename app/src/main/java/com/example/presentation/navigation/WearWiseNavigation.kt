@@ -424,6 +424,9 @@ private fun WearWiseNavigationGraph(
                         viewModel = profileViewModel,
                         themePreferences = container.themePreferences,
                         ikawnConfigurationStore = container.ikawnConfigurationStore,
+                        virtualTryOnProviderStore = container.virtualTryOnProviderStore,
+                        fashnOfflineModelManager = container.fashnOfflineModelManager,
+                        fashnOnlineBackendConfigured = container.fashnCredentialClient.isBackendConfigured,
                         ikawnCredentialsViewModel = remember(viewModelStore) {
                             viewModelStore.getOrCreate("ikawn-credentials") {
                                 IkawnCredentialsViewModel(container.ikawnCredentialClient)

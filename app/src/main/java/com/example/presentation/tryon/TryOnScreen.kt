@@ -409,13 +409,13 @@ private fun LegacyTryOnScreen(
     if (showPrivacyDialog) {
         AlertDialog(
             onDismissRequest = { showPrivacyDialog = false },
-            title = { Text("Photos are sent to iKawn", fontWeight = FontWeight.Bold) },
+            title = { Text("Photos are sent to FASHN", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     (if (personSource == TryOnViewModel.PersonSource.PERSONAL_PHOTO) {
-                        "Your selected photo and garment images are sent to iKawn to generate this fitting. Your iKawn key stays on WearWise's secure backend."
+                        "Your selected photo and garment images are sent to FASHN VTON 1.5 to generate this fitting. The FASHN credential stays on WearWise's secure backend."
                     } else {
-                        "The studio-model reference and selected garment images are sent to iKawn to generate this fitting. No personal photo is included; your iKawn key stays on WearWise's secure backend."
+                        "The studio-model reference and selected garment images are sent to FASHN VTON 1.5 to generate this fitting. No personal photo is included; the FASHN credential stays on WearWise's secure backend."
                     }) + " Generated results are saved in WearWise History."
                 )
             },

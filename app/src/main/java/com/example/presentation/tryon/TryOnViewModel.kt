@@ -243,9 +243,9 @@ class TryOnViewModel(
         generateJob = viewModelScope.launch {
             _isGenerating.value = true
             _statusMessage.value = if (_garments.value.size > 1) {
-                "Preparing your outfit with iKawn..."
+                "Preparing your outfit with FASHN VTON..."
             } else {
-                "Preparing your iKawn photo try-on..."
+                "Preparing your FASHN VTON photo try-on..."
             }
             _errorMessage.value = null
             try {
