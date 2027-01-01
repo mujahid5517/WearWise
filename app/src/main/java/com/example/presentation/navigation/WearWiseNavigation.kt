@@ -1,15 +1,15 @@
 package com.example.presentation.navigation
 
 import android.os.Build
-import android.os.SystemClock
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
+import android.util.Log
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
@@ -21,11 +21,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import coil.request.ImageRequest
+import coil.request.onAnimationStart
 import coil.request.onAnimationEnd
 import coil.request.repeatCount
 import kotlinx.coroutines.delay
@@ -137,43 +140,42 @@ fun WearWiseApp(container: AppContainer?) {
         val state by container.authentication.state.collectAsState()
         state
     }
-    Crossfade(
-        targetState = splashState.completed,
-        animationSpec = tween(durationMillis = 180),
-        label = "launch_splash_crossfade"
-    ) { showDestination ->
-        if (!showDestination) {
+    LaunchedEffect(container, authenticationState?.isReady) {
+        if (container != null && authenticationState?.isReady == true) {
+            Log.d("Splash", "${System.currentTimeMillis()} loading finished")
+        }
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (container != null && authenticationState != null) {
+            key(authenticationState.user?.uid ?: "signed-out") {
+                WearWiseNavigationGraph(
+                    container = container,
+                    authenticatedUser = authenticationState.user,
+                    profileSyncStatus = authenticationState.profileSyncStatus
+                )
+            }
+        }
+        if (!splashState.completed) {
             WearWiseAnimatedSplashScreen(
                 authenticationReady = authenticationState?.isReady == true,
                 playAnimation = playAnimation,
-                startedAtElapsedRealtime = splashState.startedAtElapsedRealtime,
-                onFinished = splashState::complete
-            )
-        } else {
-            if (container != null && authenticationState != null) {
-                key("${authenticationState.user?.uid ?: "signed-out"}:${authenticationState.profileSyncStatus}") {
-                    WearWiseNavigationGraph(
-                        container = container,
-                        authenticatedUser = authenticationState.user,
-                        profileSyncStatus = authenticationState.profileSyncStatus
-                    )
+                onFinished = {
+                    if (!splashState.completed) Log.d("Splash", "${System.currentTimeMillis()} navigation")
+                    splashState.complete()
                 }
-            }
+            )
         }
     }
 }
 
 public class SplashLaunchState public constructor() : ViewModel() {
     private var started = false
-    var startedAtElapsedRealtime: Long = 0L
-        private set
     var completed by mutableStateOf(false)
         private set
 
     fun beginAnimation(): Boolean {
         if (started) return false
         started = true
-        startedAtElapsedRealtime = SystemClock.elapsedRealtime()
         return true
     }
 
@@ -198,11 +200,13 @@ public class SplashLaunchState public constructor() : ViewModel() {
 private fun WearWiseAnimatedSplashScreen(
     authenticationReady: Boolean,
     playAnimation: Boolean,
-    startedAtElapsedRealtime: Long,
     onFinished: () -> Unit
 ) {
     val context = LocalContext.current
     var animationFinished by remember { mutableStateOf(!playAnimation) }
+    var gifStarted by remember { mutableStateOf(false) }
+    var gifFailed by remember { mutableStateOf(false) }
+    var showStaticFallback by remember { mutableStateOf(false) }
     val imageLoader = androidx.compose.runtime.remember(context) {
         ImageLoader.Builder(context)
             .components {
@@ -216,21 +220,42 @@ private fun WearWiseAnimatedSplashScreen(
     }
     val imageRequest = androidx.compose.runtime.remember(context) {
         ImageRequest.Builder(context)
-            .data("file:///android_asset/wearwise_splash_full.gif")
+            .data("android.resource://${context.packageName}/${com.example.R.raw.wearwise_splash_plum_bar}")
             .repeatCount(0)
-            .onAnimationEnd { animationFinished = true }
+            .onAnimationStart {
+                gifStarted = true
+                Log.d("Splash", "${System.currentTimeMillis()} GIF started")
+            }
+            .onAnimationEnd {
+                Log.d("Splash", "${System.currentTimeMillis()} GIF finished")
+            }
             .crossfade(false)
             .build()
     }
 
+    LaunchedEffect(Unit) {
+        Log.d("Splash", "${System.currentTimeMillis()} screen shown")
+    }
     LaunchedEffect(imageRequest, imageLoader, playAnimation) {
         if (playAnimation) imageLoader.enqueue(imageRequest)
     }
-    LaunchedEffect(playAnimation, startedAtElapsedRealtime) {
-        val elapsed = SystemClock.elapsedRealtime() - startedAtElapsedRealtime
-        val remaining = (4_000L - elapsed).coerceAtLeast(0L)
-        if (remaining > 0L) delay(remaining)
-        animationFinished = true
+    LaunchedEffect(gifStarted) {
+        if (gifStarted) {
+            delay(4_000L)
+            animationFinished = true
+        }
+    }
+    LaunchedEffect(gifFailed) {
+        if (gifFailed) {
+            delay(450L)
+            animationFinished = true
+        }
+    }
+    LaunchedEffect(playAnimation) {
+        if (playAnimation) {
+            delay(1_500L)
+            if (!gifStarted && !gifFailed) showStaticFallback = true
+        }
     }
     LaunchedEffect(authenticationReady, animationFinished) {
         if (authenticationReady && animationFinished) onFinished()
@@ -245,10 +270,26 @@ private fun WearWiseAnimatedSplashScreen(
         AsyncImage(
             model = imageRequest,
             imageLoader = imageLoader,
+            onSuccess = {
+                showStaticFallback = false
+                Log.d("Splash", "${System.currentTimeMillis()} GIF loaded")
+            },
+            onError = { result ->
+                gifFailed = true
+                showStaticFallback = true
+                Log.e("Splash", "${System.currentTimeMillis()} GIF failed: ${result.result.throwable.message}", result.result.throwable)
+            },
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
         )
+        if (showStaticFallback && !gifStarted) {
+            Image(
+                painter = painterResource(com.example.R.drawable.wearwise_icon_1791931808544),
+                contentDescription = null,
+                modifier = Modifier.size(160.dp)
+            )
+        }
     }
 }
 
@@ -424,9 +465,7 @@ private fun WearWiseNavigationGraph(
 
                 NavHost(
                     navController = navController,
-                    startDestination = if (
-                        authenticatedUser != null && profileSyncStatus == ProfileSyncStatus.SYNCED
-                    ) {
+                    startDestination = if (authenticatedUser != null) {
                         Screen.Outfits.route
                     } else {
                         Screen.SignIn.route

@@ -182,12 +182,12 @@ class ProfileViewModel(
         viewModelScope.launch {
             _accountAction.value = ProfileActionState(isLoading = true)
             try {
-                val url = authenticationRepository.updateProfilePhoto(uriString)
                 val user = authenticationRepository.state.value.user
                     ?: error("Sign in before updating your profile photo.")
+                val localPath = persistProfilePhoto(uriString)
                 val updatedProfile = (_profile.value ?: UserProfile()).copy(
-                        profileImage = url,
-                        profileImagePath = "users/${user.uid}/profile/avatar.jpg",
+                        profileImage = localPath,
+                        profileImagePath = localPath,
                         firstName = user.displayName.orEmpty(),
                         email = user.email.orEmpty(),
                         updatedAt = System.currentTimeMillis()
@@ -203,6 +203,19 @@ class ProfileViewModel(
                 )
             }
         }
+    }
+
+    private fun persistProfilePhoto(uriString: String): String {
+        val source = android.net.Uri.parse(uriString)
+        val directory = File(appContext.filesDir, "profile_images").apply { mkdirs() }
+        val destination = File(directory, "avatar_${System.currentTimeMillis()}.jpg")
+        appContext.contentResolver.openInputStream(source)?.use { input ->
+            destination.outputStream().use { output -> input.copyTo(output) }
+        } ?: error("Could not read the selected profile photo.")
+        directory.listFiles()
+            ?.filter { it != destination && it.isFile }
+            ?.forEach { it.delete() }
+        return destination.absolutePath
     }
 
     fun updateProfileBitmap(bitmap: Bitmap, context: Context) {

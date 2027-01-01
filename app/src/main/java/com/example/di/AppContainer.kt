@@ -1,6 +1,7 @@
 package com.example.di
 
 import android.content.Context
+import android.util.Log
 import com.example.data.local.ApiKeyManager
 import com.example.data.local.AppDatabase
 import com.example.data.local.AssistantButtonPreferences
@@ -26,7 +27,6 @@ import com.example.data.remote.community.SupabaseCommunityPhotoStore
 import com.example.data.remote.IkawnCredentialClient
 import com.example.data.remote.FashnCredentialClient
 import com.example.data.remote.tryon.TryOnCloudStore
-import com.example.data.remote.WardrobeCloudStore
 import com.example.data.remote.ShoppingCloudStore
 import com.example.data.repository.TryOnRepositoryImpl
 import com.example.data.repository.WardrobeRepositoryImpl
@@ -52,7 +52,6 @@ import com.example.domain.usecase.GetWeatherUseCase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +59,9 @@ import kotlinx.coroutines.launch
 
 class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
+    init {
+        Log.d("Splash", "${System.currentTimeMillis()} AppContainer creation started")
+    }
     val database: AppDatabase = AppDatabase.getInstance(context)
 
     // Firebase Authentication & Cloud Firestore
@@ -68,10 +70,9 @@ class AppContainer(context: Context) {
     }
     val auth: FirebaseAuth = FirebaseAuth.getInstance(firebaseApp)
     val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(firebaseApp)
-    val storage: FirebaseStorage = FirebaseStorage.getInstance(firebaseApp)
     val communityPhotoStore = SupabaseCommunityPhotoStore(appContext, auth)
     val communityRepository = com.example.data.remote.community.CommunityRepository(auth, firestore, communityPhotoStore)
-    val authenticationRepository = FirebaseAuthenticationRepository(auth, firestore, storage)
+    val authenticationRepository = FirebaseAuthenticationRepository(auth, firestore)
     val authentication: AuthenticationRepository = authenticationRepository
 
     // Language & Localization
@@ -103,9 +104,7 @@ class AppContainer(context: Context) {
     val wardrobeRepository: WardrobeRepository = WardrobeRepositoryImpl(
         database,
         syncManager,
-        TryOnFileStore(context),
-        WardrobeCloudStore(auth, firestore, storage),
-        connectivityMonitor.isOnline
+        TryOnFileStore(context)
     )
     val weatherRepository: WeatherRepository = OpenMeteoWeatherRepository(context)
     val outfitRepository: OutfitRepository = OutfitRepositoryImpl(
@@ -154,4 +153,8 @@ class AppContainer(context: Context) {
     val weeklyPlannerUseCase = WeeklyPlannerUseCase(outfitRepository)
     val getWeatherUseCase = GetWeatherUseCase(weatherRepository)
     val userProfileUseCase = UserProfileUseCase(userRepository)
+
+    init {
+        Log.d("Splash", "${System.currentTimeMillis()} AppContainer creation finished")
+    }
 }

@@ -19,7 +19,6 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
-import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,8 +31,7 @@ import kotlinx.coroutines.tasks.await
 
 class FirebaseAuthenticationRepository(
     private val auth: FirebaseAuth,
-    private val firestore: FirebaseFirestore,
-    private val storage: FirebaseStorage? = null
+    private val firestore: FirebaseFirestore
 ) : AuthenticationRepository {
 
     private val _state = MutableStateFlow(
@@ -247,45 +245,8 @@ class FirebaseAuthenticationRepository(
     }
 
     override suspend fun updateProfilePhoto(localUri: String): String {
-        val user = auth.currentUser ?: error("Sign in before updating your profile photo.")
-        val configuredStorage = storage
-            ?: error("Profile photo storage is not configured for this Firebase project.")
-        val uri = Uri.parse(localUri)
-        require(uri.scheme == "content" || uri.scheme == "file") { "Select a valid profile photo." }
-
-        val storagePath = "users/${user.uid}/profile/avatar.jpg"
-        val storageReference = configuredStorage.reference.child(storagePath)
-        storageReference.putFile(uri).await()
-        val downloadUrl = storageReference.downloadUrl.await().toString()
-        user.updateProfile(
-            UserProfileChangeRequest.Builder()
-                .setPhotoUri(Uri.parse(downloadUrl))
-                .build()
-        ).await()
-
-        val activeUser = auth.currentUser ?: user
-        publishUser(activeUser)
-        firestore.collection("users")
-            .document(user.uid)
-            .set(
-                mapOf(
-                    "uid" to user.uid,
-                    "profileImageUrl" to downloadUrl,
-                    "profileImageStoragePath" to storagePath,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ),
-                SetOptions.merge()
-            )
-            .await()
-        val currentProfile = state.value.user?.profile ?: UserProfile(
-            firstName = activeUser.displayName.orEmpty(),
-            email = activeUser.email.orEmpty()
-        )
-        publishUser(
-            activeUser,
-            activeUser.toAuthenticatedUser().copy(profile = currentProfile.copy(profileImage = downloadUrl))
-        )
-        return downloadUrl
+        require(localUri.isNotBlank()) { "Select a valid profile photo." }
+        throw UnsupportedOperationException("Profile photos are stored locally.")
     }
 
     private suspend fun ensureUserDocument(
@@ -459,10 +420,6 @@ class FirebaseAuthenticationRepository(
 
         val profileDocument = firestore.collection("users").document(user.uid)
         val profile = profileDocument.get().await()
-        val profileStoragePath = profile.getString("profileImageStoragePath")
-        if (!profileStoragePath.isNullOrBlank()) {
-            storage?.reference?.child(profileStoragePath)?.delete()?.await()
-        }
         profileDocument.delete().await()
         user.delete().await()
         publishUser(null)

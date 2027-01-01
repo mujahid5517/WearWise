@@ -1,5 +1,6 @@
 package com.example.presentation.home
 
+import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -178,6 +179,7 @@ class HomeViewModel(
     val decomposedSlots: StateFlow<List<DecomposedGarmentSlot>> = _decomposedSlots.asStateFlow()
 
     init {
+        Log.d("Splash", "${System.currentTimeMillis()} HomeViewModel init")
         loadData()
     }
 
@@ -419,6 +421,9 @@ fun HomeScreen(
     onNavigateToTrips: () -> Unit = {},
     onTryOnOutfit: (Outfit) -> Unit = { onNavigateToAvatar() }
 ) {
+    LaunchedEffect(Unit) {
+        Log.d("Splash", "${System.currentTimeMillis()} home page first drawn")
+    }
     val context = LocalContext.current
     val outfitState by viewModel.outfit.collectAsState()
     val plannerSuggestion by plannerViewModel.activeRecommendation.collectAsState()
@@ -435,6 +440,8 @@ fun HomeScreen(
     var activeSwapSlot by remember { mutableStateOf<DecomposedGarmentSlot?>(null) }
 
     val userName = userProfileState?.firstName?.trim()?.takeIf(String::isNotEmpty) ?: "there"
+    // The route must have a first frame even while the local recommendation is being
+    // read.  The real outfit replaces this placeholder when HomeViewModel finishes.
     val outfit = if (plannerSuggestion != null) {
         val suggestion = plannerSuggestion!!
         val pieceScore = (65 + suggestion.items.size * 8).coerceAtMost(95)
@@ -458,7 +465,13 @@ fun HomeScreen(
                 ?.previewImageUri
         )
     } else {
-        outfitState ?: return
+        outfitState ?: Outfit(
+            title = "Preparing your look",
+            occasion = "Everyday",
+            style = "Smart Casual",
+            rationale = "Loading your saved wardrobe...",
+            score = 0
+        )
     }
     LaunchedEffect(plannerSuggestion?.date, plannerSuggestion?.title, plannerSuggestion?.items?.map { it.id }) {
         if (plannerSuggestion != null) viewModel.selectRecommendation(outfit)
